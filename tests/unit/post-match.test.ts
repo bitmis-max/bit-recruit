@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { samePost } from "../../src/components/admin/scan/postMatch.ts";
+import { samePost } from "../../src/lib/facebook/post-match.ts";
 
 test("samePost: cùng bài dù khác query hoặc dấu / cuối", () => {
   assert.equal(samePost("https://www.facebook.com/bitclb/posts/1234567890123?ref=share", "https://facebook.com/bitclb/posts/1234567890123/"), true);

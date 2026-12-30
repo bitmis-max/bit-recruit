@@ -209,7 +209,7 @@ select is((select phone from public.club_members where id = public.u('e3')), '33
 -- ===========================================================================
 -- aa3: admin e2 (ban chính d1) nộp đơn vào vị trí ban d2. Người gọi a2 không phải Chủ nhiệm.
 select public.tap_as(public.u('a2'));
-select is(public.admit_applications(array[public.u('aa3')]), '{"admitted":1,"skipped":0}'::jsonb,
+select is(public.admit_applications(array[public.u('aa3')]), '{"admitted":1,"skipped":0,"locked":0}'::jsonb,
   'admin kết nạp đơn của chính mình: admitted = 1');
 reset role;
 select is((select admitted_member_id from public.applications where id = public.u('aa3')), public.u('e2'),
@@ -223,7 +223,7 @@ select is((select role::text || '/' || full_name from public.club_members where 
 
 -- Thành viên thường vẫn được thêm ban (hành vi Đợt 6 giữ nguyên).
 select public.tap_as(public.u('a2'));
-select is(public.admit_applications(array[public.u('aa4')]), '{"admitted":1,"skipped":0}'::jsonb,
+select is(public.admit_applications(array[public.u('aa4')]), '{"admitted":1,"skipped":0,"locked":0}'::jsonb,
   'admin kết nạp đơn trùng thành viên thường');
 reset role;
 select is((select array_agg(team_id order by team_id) from public.club_member_teams where member_id = public.u('f1')),
@@ -231,7 +231,7 @@ select is((select array_agg(team_id order by team_id) from public.club_member_te
 
 -- Chủ nhiệm kết nạp thì ban được thêm cho admin.
 select public.tap_as(public.u('a1'));
-select is(public.admit_applications(array[public.u('aa5')]), '{"admitted":1,"skipped":0}'::jsonb,
+select is(public.admit_applications(array[public.u('aa5')]), '{"admitted":1,"skipped":0,"locked":0}'::jsonb,
   'Chủ nhiệm kết nạp đơn ghép với admin');
 reset role;
 select is((select array_agg(team_id order by team_id) from public.club_member_teams where member_id = public.u('e2')),

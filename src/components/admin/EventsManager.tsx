@@ -4,14 +4,15 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useCurrentAdminClub } from "./AdminClubContext";
 import { friendlyError } from "../../lib/ui/friendly-error";
 import { requestJson } from "./adminClient";
+import { ActionMenu } from "./ui/ActionMenu";
 import { Button } from "./ui/Button";
 import { CreatePanel } from "./ui/CreatePanel";
 import { EmptyState } from "./ui/EmptyState";
 import { Field, inputClass } from "./ui/Field";
 import { Icon } from "./ui/Icon";
-import { Notice } from "./ui/Notice";
 import { PageHeader } from "./ui/PageHeader";
 import { Panel } from "./ui/Panel";
+import { Toast } from "./ui/Toast";
 
 type ClubEvent = {
   id: string;
@@ -44,6 +45,7 @@ export function EventsManager() {
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState("");
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -250,9 +252,8 @@ export function EventsManager() {
 
   return (
     <section className="mx-auto max-w-6xl p-5 sm:p-8">
-      <PageHeader title="Sự kiện" description="Tạo và cập nhật nội dung các sự kiện đang hiển thị trên trang Sự kiện." actions={canWrite && <Button variant="primary" icon="plus" onClick={() => { if (!creating) startCreate(); }} aria-expanded={creating}>Thêm sự kiện</Button>} />
-      {error && <Notice tone="error">{error}</Notice>}
-      {notice && <Notice tone="success">{notice}</Notice>}
+      <PageHeader title="Sự kiện" description="Tạo và cập nhật nội dung các sự kiện đang hiển thị trên trang Sự kiện." actions={canWrite && <Button variant={events.length && !creating ? "secondary" : "primary"} icon="plus" onClick={() => { if (!creating) startCreate(); }} aria-expanded={creating}>Thêm sự kiện</Button>} />
+      {error ? <Toast tone="error" onClose={() => setError(null)}>{error}</Toast> : notice && <Toast onClose={() => setNotice(null)}>{notice}</Toast>}
       <CreatePanel open={creating} title="Tạo sự kiện mới" onClose={cancelCreate}>{eventForm}</CreatePanel>
 
       {loading ? <div role="status" aria-label="Đang tải danh sách sự kiện" className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]"><div className="h-48 animate-pulse rounded-xl bg-zinc-100" /><div className="h-72 animate-pulse rounded-xl bg-zinc-100" /></div> : (
@@ -265,19 +266,16 @@ export function EventsManager() {
                 onDrop={(event) => { event.preventDefault(); reorderEvents(event.dataTransfer.getData("text/plain") || draggedEventId || "", item.id); setDraggedEventId(null); }}
                 className={`flex items-center gap-0.5 rounded-lg ${draggedEventId === item.id ? "opacity-40" : ""}`}>
                 {canWrite && <span draggable={!busy} onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); setDraggedEventId(item.id); }} onDragEnd={() => setDraggedEventId(null)} title="Kéo để sắp xếp" aria-hidden="true" className={`cursor-grab select-none px-1 text-zinc-400 active:cursor-grabbing ${busy ? "pointer-events-none" : ""}`}><Icon name="grip" /></span>}
-                <button type="button" aria-current={selectedId === item.id && !creating ? "true" : undefined} onClick={() => { setSelectedId(item.id); setCreating(false); setError(null); setNotice(null); }} className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${selectedId === item.id && !creating ? "bg-emerald-50 text-emerald-900" : "text-zinc-700 hover:bg-zinc-100"}`}>
+                <button type="button" aria-current={selectedId === item.id && !creating ? "true" : undefined} onClick={() => { setSelectedId(item.id); setCreating(false); setError(null); setNotice(null); if (window.innerWidth < 1024) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "start" })); }} className={`min-w-0 flex-1 rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${selectedId === item.id && !creating ? "bg-emerald-50 text-emerald-900" : "text-zinc-700 hover:bg-zinc-100"}`}>
                   <span className="block truncate">{item.title}</span>
                 </button>
-                {canWrite && <span className="flex shrink-0">
-                  <Button variant="ghost" size="sm" icon="arrow-up" onClick={() => moveEvent(item.id, -1)} disabled={busy || index === 0} aria-label={`Đưa ${item.title} lên trên`} title="Đưa lên" />
-                  <Button variant="ghost" size="sm" icon="arrow-down" onClick={() => moveEvent(item.id, 1)} disabled={busy || index === events.length - 1} aria-label={`Đưa ${item.title} xuống dưới`} title="Đưa xuống" />
-                </span>}
+                {canWrite && events.length > 1 && <ActionMenu variant="ghost" size="sm" icon="menu" aria-label={`Sắp xếp ${item.title}`} disabled={busy} items={[{ key: "up", label: "Đưa lên", disabled: index === 0 }, { key: "down", label: "Đưa xuống", disabled: index === events.length - 1 }]} onSelect={(key) => moveEvent(item.id, key === "up" ? -1 : 1)} />}
               </li>
             ))}</ul> : <EmptyState title="Chưa có sự kiện nào" description="Thêm sự kiện đầu tiên để hiện trên trang Sự kiện." action={canWrite && !creating && <Button variant="primary" icon="plus" onClick={startCreate}>Thêm sự kiện</Button>} />}
           </Panel>
 
           {!creating && (selected
-            ? <Panel title="Thông tin sự kiện">{eventForm}</Panel>
+            ? <div ref={detailRef} className="min-w-0 scroll-mt-16"><Panel title="Thông tin sự kiện">{eventForm}</Panel></div>
             : events.length > 0 && <Panel padded={false}><EmptyState title="Chọn một sự kiện để xem hoặc chỉnh sửa" /></Panel>)}
         </div>
       )}

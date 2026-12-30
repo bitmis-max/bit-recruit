@@ -301,7 +301,7 @@ select is(
     '00000000-0000-0000-0000-00000000aa01'::uuid, '00000000-0000-0000-0000-00000000aa02'::uuid,
     '00000000-0000-0000-0000-00000000aa03'::uuid, '00000000-0000-0000-0000-00000000aa04'::uuid,
     '00000000-0000-0000-0000-00000000aa05'::uuid]),
-  '{"admitted": 4, "skipped": 1}'::jsonb,
+  '{"admitted": 4, "skipped": 1, "locked": 0}'::jsonb,
   'admit_applications lần 1: 4 passed được nhận, 1 đơn không passed bị bỏ qua');
 
 reset role;
@@ -328,7 +328,7 @@ select is(
     '00000000-0000-0000-0000-00000000aa01'::uuid, '00000000-0000-0000-0000-00000000aa02'::uuid,
     '00000000-0000-0000-0000-00000000aa03'::uuid, '00000000-0000-0000-0000-00000000aa04'::uuid,
     '00000000-0000-0000-0000-00000000aa05'::uuid]),
-  '{"admitted": 0, "skipped": 5}'::jsonb,
+  '{"admitted": 0, "skipped": 5, "locked": 0}'::jsonb,
   'admit_applications lần 2 (chạy lại): không nhận thêm, skipped = 5');
 reset role;
 select is((select count(*) from public.club_members where club_id = '00000000-0000-0000-0000-0000000000c1')::int, 12, 'chạy lần 2 không tạo trùng thành viên');

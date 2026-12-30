@@ -8,9 +8,10 @@ import { Button } from "../ui/Button";
 import { CreatePanel } from "../ui/CreatePanel";
 import { EmptyState } from "../ui/EmptyState";
 import { Field, inputClass } from "../ui/Field";
-import { Notice } from "../ui/Notice";
+import { Icon } from "../ui/Icon";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
+import { Toast } from "../ui/Toast";
 
 type Team = { id: string; club_id: string; name: string; description: string | null; image_url: string | null; created_at: string; duties: string[] | null; fit_for: string | null };
 const teamImageBucket = "team-images";
@@ -44,6 +45,8 @@ export function TeamsManager() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [isCreating, setIsCreating] = useState(false);
+  // Màn hẹp: chi tiết thay chỗ danh sách, chỉ khi người dùng đã bấm vào một ban.
+  const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -141,6 +144,7 @@ export function TeamsManager() {
     if (oldImagePath && oldImageUrl !== imageUrl) await supabase.storage.from(teamImageBucket).remove([oldImagePath]);
     setTeams((rows) => [...rows.filter((team) => team.id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name, "vi")));
     setSelectedId(saved.id);
+    setOpened(true);
     setIsCreating(false);
     setNotice(isCreating ? "Đã tạo ban." : "Đã lưu thay đổi.");
     setImageFile(null);
@@ -181,18 +185,19 @@ export function TeamsManager() {
     const rows = teams.filter((team) => team.id !== selected.id);
     setTeams(rows);
     setSelectedId(rows[0]?.id ?? "");
+    setOpened(false);
     setNotice("Đã xóa ban.");
     window.dispatchEvent(new Event("bit:teams-changed"));
   }
 
   const teamForm = <form onSubmit={saveTeam} className="space-y-4">
     <Field label="Tên ban"><input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} disabled={!canWrite || busy} className={inputClass} data-autofocus /></Field>
-    <Field label="Mô tả"><textarea rows={6} value={description} onChange={(event) => setDescription(event.target.value)} disabled={!canWrite || busy} className={inputClass} placeholder="Giới thiệu nhiệm vụ và hoạt động của ban…" /></Field>
+    <Field label="Mô tả"><textarea rows={4} value={description} onChange={(event) => setDescription(event.target.value)} disabled={!canWrite || busy} className={inputClass} placeholder="Giới thiệu nhiệm vụ và hoạt động của ban…" /></Field>
     <Field label="Việc chính" hint={`Hiện thành danh sách ngắn trên thẻ ban. Mỗi dòng tối đa ${maxDutyLength} ký tự.`}><textarea rows={4} value={duties} onChange={(event) => setDuties(event.target.value)} disabled={!canWrite || busy} className={inputClass} placeholder="Mỗi dòng một việc, tối đa 6" /></Field>
     <Field label="Hợp với bạn nếu…" hint={`Một câu ngắn, tối đa 300 ký tự (${fitFor.length}/300).`}><textarea rows={2} maxLength={300} value={fitFor} onChange={(event) => setFitFor(event.target.value)} disabled={!canWrite || busy} className={inputClass} placeholder="Ví dụ: Bạn thích kể chuyện bằng chữ, hình ảnh hoặc video." /></Field>
     <div className="space-y-2">
       <p className="text-sm font-medium text-zinc-800">Ảnh ban</p>
-      {imagePreviewUrl || selected?.image_url ? <img src={imagePreviewUrl ?? selected?.image_url ?? ""} alt={`Ảnh ban ${name || selected?.name || ""}`} className="max-h-64 w-full rounded-lg border border-zinc-200 object-cover sm:max-w-lg" /> : <div className="flex min-h-40 w-full items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-zinc-50 text-sm text-zinc-500 sm:max-w-lg">Ban chưa có ảnh</div>}
+      {imagePreviewUrl || selected?.image_url ? <img src={imagePreviewUrl ?? selected?.image_url ?? ""} alt={`Ảnh ban ${name || selected?.name || ""}`} className="max-h-48 w-full rounded-lg border border-zinc-200 object-cover sm:max-w-lg" /> : <div className="flex min-h-40 w-full items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-zinc-50 text-sm text-zinc-500 sm:max-w-lg">Ban chưa có ảnh</div>}
       <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" disabled={!canWrite || busy} onChange={(event) => { setImageFile(event.target.files?.[0] ?? null); event.currentTarget.value = ""; }} className="sr-only" tabIndex={-1} aria-hidden="true" />
       {canWrite && <Button variant="secondary" size="sm" icon="upload" onClick={() => imageInputRef.current?.click()} disabled={busy}>{imageFile || selected?.image_url ? "Thay ảnh" : "Tải ảnh lên"}</Button>}
       <p className="text-xs text-zinc-500">JPG, PNG hoặc WebP, tối đa 5 MB.{imageFile ? ` Ảnh mới: ${imageFile.name}` : ""}</p>
@@ -206,18 +211,20 @@ export function TeamsManager() {
 
   return <section className="mx-auto max-w-6xl p-5 sm:p-8">
     <PageHeader title="Ban" description="Tạo và cập nhật thông tin các ban. Nội dung hiển thị ở trang Giới thiệu." actions={canWrite && <Button variant="primary" icon="plus" onClick={() => { if (!isCreating) startCreate(); }} aria-expanded={isCreating}>Thêm ban</Button>} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {notice && <Notice tone="success">{notice}</Notice>}
+    {error ? <Toast tone="error" onClose={() => setError(null)}>{error}</Toast> : notice && <Toast onClose={() => setNotice(null)}>{notice}</Toast>}
     <CreatePanel open={isCreating} title="Tạo ban mới" onClose={cancelCreate}>{teamForm}</CreatePanel>
     {loading ? <div role="status" aria-label="Đang tải danh sách ban" className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]"><div className="h-48 animate-pulse rounded-xl bg-zinc-100" /><div className="h-72 animate-pulse rounded-xl bg-zinc-100" /></div> : (
       <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <Panel title="Các ban trong CLB" padded={false}>
-          {teams.length ? <ul className="space-y-0.5 p-2">{teams.map((team) => <li key={team.id}><button type="button" aria-current={selectedId === team.id && !isCreating ? "true" : undefined} onClick={() => { setSelectedId(team.id); setIsCreating(false); setError(null); setNotice(null); }} className={`w-full rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${selectedId === team.id && !isCreating ? "bg-emerald-50 text-emerald-900" : "text-zinc-700 hover:bg-zinc-100"}`}>{team.name}</button></li>)}</ul>
+        <Panel padded={false} className={opened && selected ? "hidden lg:block" : ""}>
+          {teams.length ? <ul className="space-y-0.5 p-2">{teams.map((team) => <li key={team.id}><button type="button" aria-current={selectedId === team.id && !isCreating ? "true" : undefined} onClick={() => { setSelectedId(team.id); setOpened(true); setIsCreating(false); setError(null); setNotice(null); }} className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${selectedId === team.id && !isCreating ? "bg-emerald-50 text-emerald-900" : "text-zinc-700 hover:bg-zinc-100"}`}><span className="min-w-0 break-words">{team.name}</span><Icon name="chevron-right" className="shrink-0 text-zinc-400 lg:hidden" /></button></li>)}</ul>
             : <EmptyState title="Chưa có ban nào" description="Tạo ban đầu tiên để giới thiệu trên trang CLB." action={canWrite && !isCreating && <Button variant="primary" icon="plus" onClick={startCreate}>Thêm ban</Button>} />}
         </Panel>
         {!isCreating && (selected
-          ? <Panel title="Thông tin ban">{teamForm}</Panel>
-          : teams.length > 0 && <Panel padded={false}><EmptyState title="Chọn một ban để xem hoặc chỉnh sửa" /></Panel>)}
+          ? <div className={`min-w-0 ${opened ? "" : "hidden lg:block"}`}>
+              <Button variant="ghost" className="-ml-3 mb-2 lg:hidden" onClick={() => setOpened(false)}><Icon name="chevron-right" className="rotate-180" />Danh sách ban</Button>
+              <Panel title={<span className="break-words">{selected.name}</span>}>{teamForm}</Panel>
+            </div>
+          : teams.length > 0 && <Panel padded={false} className="hidden lg:block"><EmptyState title="Chọn một ban để xem hoặc chỉnh sửa" /></Panel>)}
       </div>
     )}
   </section>;

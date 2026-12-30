@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmailEditor } from "./email/EmailEditor";
 import { VariableSidebar } from "./email/VariableSidebar";
 import { ConnectGoogleMailButton, type GmailMessage } from "./email/ConnectGoogleMailButton";
@@ -17,6 +17,7 @@ import { useSender } from "../hooks/useSender";
 
 import { SetupGuide } from "./auth/SetupGuide";
 import { useCurrentAdminClub } from "./admin/AdminClubContext";
+import { MAIL_RECIPIENTS_READY, takeMailRecipients } from "./admin/adminClient";
 import { Button } from "./admin/ui/Button";
 import { Field, inputClass } from "./admin/ui/Field";
 import { Notice } from "./admin/ui/Notice";
@@ -109,6 +110,25 @@ export function MailMergeApp() {
       void file;
     }
   }, [setRows, setSelectedId]);
+
+  // Nhận danh sách gửi từ màn Đơn ứng tuyển (tab này có thể chưa mở hoặc đang giữ sẵn dữ liệu).
+  const receive = useRef(() => {});
+  useEffect(() => {
+    receive.current = () => {
+      const data = takeMailRecipients(clubId);
+      if (!data) return;
+      if (sending) { setImportError("Đang gửi thư nên chưa nhận danh sách mới. Hãy chờ gửi xong rồi chọn lại."); return; }
+      if (rows.length && !window.confirm(`Gửi mail đang có ${rows.length} người nhận. Thay bằng ${data.rows.length} người vừa chọn?`)) return;
+      handleDataParsed(data);
+    };
+  });
+  useEffect(() => {
+    const handler = () => receive.current();
+    // Chờ một nhịp: useTemplates xóa danh sách khi vừa mở, nhận sớm hơn sẽ bị xóa mất.
+    const timer = window.setTimeout(handler, 0);
+    window.addEventListener(MAIL_RECIPIENTS_READY, handler);
+    return () => { window.clearTimeout(timer); window.removeEventListener(MAIL_RECIPIENTS_READY, handler); };
+  }, []);
 
   const handleImageParsed = useCallback((image: EmailImageAsset) => {
     setImportedImage(image);

@@ -452,7 +452,7 @@ insert into public.applications (id, campaign_id, position_id, full_name, email,
 select public.tap_as(public.u('a1'));
 select is(
   public.admit_applications(array[public.u('ab01'), public.u('ab02'), public.u('ab03')]),
-  '{"admitted":3,"skipped":0}'::jsonb, 'admit_applications kết nạp 3 đơn');
+  '{"admitted":3,"skipped":0,"locked":0}'::jsonb, 'admit_applications kết nạp 3 đơn');
 reset role;
 select is(public.tap_set(public.u('ad01')), array[public.u('d1'), public.u('d2')], 'kết nạp thành viên ban A vào vị trí ban B: tập {A,B}');
 select is((select team_id from public.club_members where id = public.u('ad01')), public.u('d1'), 'ban chính vẫn là A');

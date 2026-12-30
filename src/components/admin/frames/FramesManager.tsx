@@ -5,13 +5,15 @@ import { getSupabaseClient } from "../../../lib/supabase/client";
 import { friendlyError } from "../../../lib/ui/friendly-error";
 import { useCurrentAdminClub } from "../AdminClubContext";
 import { useDialog } from "../useDialog";
-import { Button, ButtonLink } from "../ui/Button";
+import { ActionMenu } from "../ui/ActionMenu";
+import { Button } from "../ui/Button";
 import { CreatePanel } from "../ui/CreatePanel";
 import { EmptyState } from "../ui/EmptyState";
 import { Field, inputClass } from "../ui/Field";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
+import { Toast } from "../ui/Toast";
 import { frameImageUrl, type AvatarFrame } from "../../frames/frameUrl";
 
 type Frame = AvatarFrame & { created_at: string };
@@ -121,24 +123,21 @@ export function FramesManager() {
 
   return <section className="mx-auto max-w-6xl p-5 sm:p-8">
     <PageHeader title="Khung avatar" description="Tải lên khung PNG nền trong suốt cho sự kiện. Thành viên mở link công khai, chọn ảnh của mình và tải avatar có khung về. Ảnh của họ được ghép ngay trên máy, không tải lên đâu." actions={canWrite && <Button variant="primary" icon="plus" onClick={() => setCreating(true)} aria-expanded={creating}>Thêm khung</Button>} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {notice && <Notice tone="success">{notice}</Notice>}
+    {error ? <Toast tone="error" onClose={() => setError("")}>{error}</Toast> : notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
     {!supabase && <Notice tone="warning">Thiếu cấu hình Supabase.</Notice>}
     {current?.error && <Notice tone="error">{current.error}</Notice>}
     {!canWrite && <Notice tone="warning">Chỉ Ban chủ nhiệm và Ban chủ chốt được quản lý khung avatar.</Notice>}
 
     {canWrite && <CreatePanel open={creating} title="Thêm khung mới" onClose={closeForm}>{uploadForm}</CreatePanel>}
 
-    <Panel title={`Các khung (${frames.length})`} padded={!!frames.length || loading} actions={<Button variant="secondary" size="sm" icon="refresh" disabled={loading} onClick={load}>Làm mới</Button>}>
+    <Panel title={`Các khung (${frames.length})`} padded={!!frames.length || loading} actions={<Button variant="ghost" size="sm" icon="refresh" aria-label="Tải lại danh sách khung" title="Tải lại" disabled={loading} onClick={load} />}>
       {loading ? <div role="status" aria-label="Đang tải khung" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((key) => <div key={key} className="aspect-square animate-pulse rounded-lg bg-zinc-100" />)}</div>
         : frames.length ? <ul className="grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">{frames.map((frame) => <li key={frame.id} className="min-w-0">
-          <div className={`aspect-square w-full overflow-hidden rounded-lg border border-zinc-200 ${checkerClass}`}><img src={frameImageUrl(frame.image_path)} alt={`Khung ${frame.name}`} loading="lazy" className="h-full w-full object-contain" /></div>
+          <div className={`aspect-square w-full overflow-hidden rounded-lg ${checkerClass}`}><img src={frameImageUrl(frame.image_path)} alt={`Khung ${frame.name}`} loading="lazy" className="h-full w-full object-contain" /></div>
           <p className="mt-3 break-words text-sm font-semibold text-zinc-900">{frame.name}</p>
-          <p className="mt-0.5 break-all text-xs text-zinc-500">/frames/{frame.id}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="sm" icon={copiedId === frame.id ? "check" : undefined} onClick={() => void copyLink(frame)}>{copiedId === frame.id ? "Đã sao chép" : "Sao chép link"}</Button>
-            <ButtonLink variant="ghost" size="sm" icon="external" href={`/frames/${frame.id}`} target="_blank" rel="noopener noreferrer">Mở thử</ButtonLink>
-            {canWrite && <Button variant="danger" size="sm" icon="trash" className="ml-auto" aria-label={`Xóa khung ${frame.name}`} disabled={busy === "delete"} onClick={() => setConfirmFrame(frame)} />}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button size="sm" icon={copiedId === frame.id ? "check" : undefined} onClick={() => void copyLink(frame)}>{copiedId === frame.id ? "Đã sao chép" : "Sao chép link"}</Button>
+            <ActionMenu variant="ghost" size="sm" label="Khác" aria-label={`Thao tác khác với khung ${frame.name}`} disabled={busy === "delete"} items={[{ key: "open", label: "Mở thử" }, ...(canWrite ? [{ key: "delete", label: "Xóa khung", danger: true }] : [])]} onSelect={(key) => { if (key === "delete") setConfirmFrame(frame); else window.open(`/frames/${frame.id}`, "_blank", "noopener,noreferrer"); }} />
           </div>
         </li>)}</ul>
         : <EmptyState title="CLB chưa có khung avatar nào" description="Tải khung đầu tiên lên để lấy link công khai cho thành viên." action={canWrite && !creating && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Thêm khung</Button>} />}

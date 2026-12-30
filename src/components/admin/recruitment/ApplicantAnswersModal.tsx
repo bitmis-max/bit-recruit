@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatAnswer } from "../../../lib/recruitment/pipeline";
 import { Button } from "../ui/Button";
 import { useDialogFocus } from "./useDialogFocus";
 
@@ -9,12 +10,6 @@ export type ApplicantAnswerDisplay = {
   answer_text: string | null;
   answer_json: unknown;
 };
-
-function formatAnswer(answer: ApplicantAnswerDisplay) {
-  if (answer.answer_text !== null && answer.answer_text !== "") return answer.answer_text;
-  if (answer.answer_json == null) return "—";
-  return typeof answer.answer_json === "string" ? answer.answer_json : JSON.stringify(answer.answer_json);
-}
 
 export function ApplicantAnswersModal({ applicantName, answers }: { applicantName: string; answers: ApplicantAnswerDisplay[] }) {
   const [open, setOpen] = useState(false);

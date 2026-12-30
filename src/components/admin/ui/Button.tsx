@@ -12,10 +12,10 @@ const variants: Record<ButtonVariant, string> = {
   ghost: "text-zinc-700 hover:bg-zinc-100 active:bg-zinc-200",
   danger: "text-rose-700 hover:bg-rose-50 active:bg-rose-100",
 };
-// Không có chữ (chỉ icon) thì nút vuông; nhớ truyền aria-label.
+// Không có chữ (chỉ icon) thì nút vuông; nhớ truyền aria-label. Điện thoại: nút cao hơn để dễ chạm.
 const sizes = (iconOnly: boolean): Record<ButtonSize, string> => ({
-  md: iconOnly ? "h-9 w-9 text-sm" : "h-9 px-4 text-sm",
-  sm: iconOnly ? "h-[30px] w-[30px] text-[13px]" : "h-[30px] px-3 text-[13px]",
+  md: iconOnly ? "h-9 w-9 text-sm max-md:size-11" : "h-9 px-4 text-sm max-md:h-11",
+  sm: iconOnly ? "h-[30px] w-[30px] text-[13px] max-md:size-10" : "h-[30px] px-3 text-[13px] max-md:h-10",
 });
 
 type Look = { variant?: ButtonVariant; size?: ButtonSize; icon?: IconName };

@@ -826,7 +826,7 @@ select is((select admitted_member_id from public.applications where id = public.
 select is((select count(*) from public.applications where email = 'lau@x.com')::int, 0, 'import bị chặn không tạo đơn');
 
 select public.tap_as(public.u('a4'));
-select is(public.admit_applications(array[public.u('aa91')]), '{"admitted": 1, "skipped": 0}'::jsonb, 'admit_applications: admin recruitment kết nạp được');
+select is(public.admit_applications(array[public.u('aa91')]), '{"admitted": 1, "skipped": 0, "locked": 0}'::jsonb, 'admit_applications: admin recruitment kết nạp được');
 select lives_ok(
   $$select public.import_applications(public.u('c91'), 'F', null, array[]::text[], '[{"position":"Ban nhập","full_name":"Nhập","email":"imp@x.com"}]'::jsonb)$$,
   'import_applications: admin recruitment import được');

@@ -662,7 +662,7 @@ grant execute on function get_application_by_token to anon;
 
 ### 6.1. Kết nạp ứng viên
 
-`admit_applications(p_application_ids uuid[]) returns jsonb` (`{ "admitted": n, "skipped": m }`), `security definer`, người gọi phải là `is_club_admin` của CLB chứa đơn (sai thì báo lỗi, không xử lý một phần).
+`admit_applications(p_application_ids uuid[]) returns jsonb` (`{ "admitted": n, "skipped": m, "locked": k }`, xem thêm mục 6.10), `security definer`, người gọi phải là `is_club_admin` của CLB chứa đơn (sai thì báo lỗi, không xử lý một phần).
 
 - Chỉ nhận đơn `status = 'passed'` và `admitted_member_id is null`; đơn khác (không tồn tại, chưa đạt, đã kết nạp) tính vào `skipped`.
 - Tạo `club_members` vai trò `member`, `team_id` lấy từ `recruitment_positions.team_id`, sao chép `full_name`, `student_code`, `class_name`, `email`, `phone`, `facebook_url`. Đơn thiếu họ tên được ghi "Chưa rõ họ tên".
@@ -908,6 +908,25 @@ Migration tương thích ngược với code cũ (không đổi chữ ký hàm n
 - **Nhắc hạn**: trigger `tasks_reset_reminders_on_due_change` (hàm `reset_task_reminders_on_due_change`, security definer, `after update of due_at on tasks` khi `due_at` đổi) đặt `reminded_before_at`, `reminded_overdue_at` về null cho mọi `task_assignees` của việc đó để cron nhắc lại theo hạn mới.
 - **Thu quyền thừa** (phòng thủ chiều sâu; RLS vẫn là lớp chính). `authenticated` mất: `INSERT/UPDATE/DELETE` trên `application_answers`, `club_members`, `events`; `INSERT/DELETE` trên `applications` (giữ `UPDATE (status)`) và `profiles` (giữ `UPDATE`). `anon` mất `SELECT` trên `application_answers`, `applications`, `club_members`, `form_template_questions`, `form_templates`, `interview_assignments`, `interview_session_members`, `profiles`. Mọi luồng ghi các bảng này đi qua service-role hoặc hàm security definer. Quy tắc cho bảng mới: không có policy cho thao tác nào thì không grant thao tác đó; test `audit_fixes.test.sql` kiểm tra quy tắc này trên toàn bộ bảng `public`.
 - **Index mới**: `application_answers_question_idx (question_id)`, `interview_session_members_member_idx (member_id)`, `club_members_user_idx (user_id)`.
+
+### 6.10. Luồng ứng tuyển và danh sách nhiệm kỳ (migration `20261230000000_apply_flow.sql`)
+
+```sql
+-- Nhật ký chống spam: RLS bật, không policy, anon/authenticated không có quyền gì.
+create table application_submit_log (
+  id bigint generated always as identity primary key,
+  ip_hash text not null,                   -- md5(IP), không lưu IP thô
+  created_at timestamptz not null default now()
+);
+create index application_submit_log_ip_idx on application_submit_log (ip_hash, created_at);
+```
+
+- **`submit_application`** (chữ ký không đổi): "ca chọn được" là ca của vị trí, `round = 1`, `end_time >= now()` và chưa đầy (`capacity` null hoặc số assignment `scheduled`/`attended` < `capacity`). Không có ca chọn được thì câu hỏi chọn ca không bắt buộc. Gửi ca vòng khác, vị trí khác hoặc đã qua: "Ca phỏng vấn đã chọn không hợp lệ". Ca đầy (kể cả là ca duy nhất, kể cả hai người nộp cùng lúc vì dòng ca bị khóa trước khi đếm): "Ca phỏng vấn này vừa đủ người. Hãy chọn ca khác." và không ghi đơn.
+- **Giới hạn đơn**: tối đa 100 đơn thành công trong 10 phút cho một địa chỉ mạng. IP lấy từ `request.headers` (`cf-connecting-ip`, thiếu thì phần tử đầu của `x-forwarded-for`); không có header thì bỏ qua. Dòng nhật ký quá 1 ngày bị xóa ngay trong hàm.
+- **`admit_applications`**: trả thêm `locked` là số đơn vừa kết nạp gắn vào hồ sơ đang khóa (`is_active = false`). Hàm không tự mở khóa.
+- **`create_application_form_from_template`**: mẫu thiếu `field_key` `full_name` hoặc `email` thì thêm câu "Họ và tên", "Email" (`text`, bắt buộc) ở đầu biểu mẫu; `order_index` liên tục từ 0. Biểu mẫu đã tạo trước đó không đổi; `import_applications` không đổi.
+- **`save_term_roles(p_term_id uuid, p_roles jsonb) returns void`**: `security invoker`, cấp `authenticated`/`service_role`. `p_roles` là TOÀN BỘ danh sách `{member_id, role, title, team_id, permissions, is_head}` (mảng rỗng là xóa hết). Trong một transaction: kiểm tra nhiệm kỳ còn `draft` ("Chỉ sửa được danh sách của nhiệm kỳ nháp") và người gọi là `is_club_head` ("Chỉ Chủ nhiệm được sửa danh sách nhiệm kỳ"), khóa nhiệm kỳ, bỏ cờ `is_head`, xóa người không còn trong danh sách, upsert phần còn lại. Trùng người hoặc hai Chủ nhiệm thì báo lỗi.
+- **`tasks.post_url`**: thêm grant `UPDATE (post_url)` cho `authenticated` để sửa link bài của việc đã giao. RLS và check link Facebook như cũ; `kind`, `frame_id` vẫn chỉ đặt qua `create_task`.
 
 ## Phụ lục: policy đọc CLB cho quản trị
 

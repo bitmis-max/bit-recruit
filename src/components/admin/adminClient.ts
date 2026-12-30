@@ -1,10 +1,31 @@
 import { useEffect, useRef } from "react";
+import type { ParsedData } from "../../lib/files/parse";
 import { friendlyError } from "../../lib/ui/friendly-error";
 
 // Các tab quản trị được giữ mounted (AdminShell), nên dữ liệu ở tab khác dễ cũ.
 // Màn nào đổi ban/thành viên thì phát sự kiện; màn nào hiển thị chúng thì nghe để tải lại.
 export const TEAMS_CHANGED = "bit:teams-changed";
 export const MEMBERS_CHANGED = "bit:members-changed";
+
+/** Trạng thái đơn đổi: menu cập nhật số đơn mới, màn Phỏng vấn cập nhật danh sách ứng viên. */
+export const APPLICATIONS_CHANGED = "bit:applications-changed";
+/** Việc được giao, đổi hạn, đóng hoặc xóa: menu cập nhật số việc quá hạn. */
+export const TASKS_CHANGED = "bit:tasks-changed";
+
+// Danh sách người nhận chuyển từ màn khác sang Gửi mail. Chỉ nằm trong bộ nhớ, không ghi vào trình duyệt (dữ liệu cá nhân).
+export const MAIL_RECIPIENTS_READY = "bit:mail-recipients";
+let pendingRecipients: { clubId: string; data: ParsedData } | null = null;
+
+export function sendToMail(clubId: string, data: ParsedData) {
+  pendingRecipients = { clubId, data };
+  window.dispatchEvent(new Event(MAIL_RECIPIENTS_READY));
+}
+/** Lấy danh sách đang chờ (một lần duy nhất). Khác CLB thì bỏ. */
+export function takeMailRecipients(clubId: string): ParsedData | null {
+  const pending = pendingRecipients;
+  pendingRecipients = null;
+  return pending?.clubId === clubId ? pending.data : null;
+}
 
 export function notifyMembersChanged() {
   window.dispatchEvent(new Event(MEMBERS_CHANGED));

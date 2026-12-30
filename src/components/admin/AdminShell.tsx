@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { AdminClubProvider, type AdminClub } from "./AdminClubContext";
-import { setAdminClubCookie } from "./adminClient";
+import { APPLICATIONS_CHANGED, TASKS_CHANGED, setAdminClubCookie } from "./adminClient";
 import { EventsManager } from "./EventsManager";
 import { ClubAccountsManager } from "./ClubAccountsManager";
 import { ClubMembersManager } from "./ClubMembersManager";
@@ -23,7 +23,9 @@ import { ApplicationsManager } from "./recruitment/ApplicationsManager";
 import { InterviewsManager } from "./recruitment/InterviewsManager";
 import { MailMergeApp } from "../MailMergeApp";
 import { AdminOverview } from "./AdminOverview";
+import { Badge } from "./ui/Badge";
 import { Button, ButtonLink } from "./ui/Button";
+import { inputClass } from "./ui/Field";
 import { Icon, type IconName } from "./ui/Icon";
 import { Notice } from "./ui/Notice";
 import { PageHeader } from "./ui/PageHeader";
@@ -48,6 +50,32 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
   useEffect(() => {
     if (selectedClubId) setAdminClubCookie(selectedClubId);
   }, [selectedClubId]);
+  // Số việc đang chờ cạnh mục menu. Tải lại mỗi lần đổi mục; lỗi thì chỉ không hiện số.
+  const [counts, setCounts] = useState<{ applications: number; tasks: number }>({ applications: 0, tasks: 0 });
+  const canRecruit = can("recruitment");
+  useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase || !selectedClubId || !isStaff) return;
+    let active = true;
+    const head = { count: "exact", head: true } as const;
+    const refresh = () => {
+      if (canRecruit) void supabase.from("applications").select("id, recruitment_campaigns!inner(club_id)", head).eq("status", "submitted").eq("recruitment_campaigns.club_id", selectedClubId)
+        .then(({ count }) => { if (active) setCounts((prev) => ({ ...prev, applications: count ?? 0 })); }, () => undefined);
+      void supabase.from("tasks").select("id", head).eq("club_id", selectedClubId).eq("status", "open").lt("due_at", new Date().toISOString())
+        .then(({ count }) => { if (active) setCounts((prev) => ({ ...prev, tasks: count ?? 0 })); }, () => undefined);
+    };
+    refresh();
+    const events = [APPLICATIONS_CHANGED, TASKS_CHANGED];
+    events.forEach((name) => window.addEventListener(name, refresh));
+    return () => { active = false; events.forEach((name) => window.removeEventListener(name, refresh)); };
+  }, [selectedClubId, isStaff, canRecruit, pathname]);
+  // Menu trên điện thoại phủ cả màn hình: Esc để đóng.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [menuOpen]);
   async function selectClub(id: string) {
     setAdminClubCookie(id);
     router.refresh();
@@ -57,24 +85,24 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
     router.replace("/login");
   }
   if (!clubs.length) return <main className="mx-auto max-w-xl p-10"><h1 className="text-xl font-bold">Chưa có CLB được gán</h1><p className="mt-2 text-sm text-zinc-600">Tài khoản cần có thành viên đang hoạt động trong bảng club_members.</p><Button variant="secondary" onClick={signOut} className="mt-5">Đăng xuất</Button></main>;
-  const navGroups: { title?: string; links: { href: string; label: string; icon: IconName; allowed: boolean }[] }[] = [
+  const navGroups: { title?: string; links: { href: string; label: string; icon: IconName; allowed: boolean; badge?: { count: number; tone: "warning" | "danger"; hint: string } }[] }[] = [
     { links: [{ href: "/manage-clubs", label: "Tổng quan", icon: "home", allowed: true }] },
+    { title: "Tuyển thành viên", links: [
+      { href: "/manage-clubs/recruitment", label: "Đợt tuyển", icon: "flag", allowed: can("recruitment") },
+      { href: "/manage-clubs/recruitment/applications", label: "Đơn ứng tuyển", icon: "file", allowed: can("recruitment"), badge: { count: counts.applications, tone: "warning", hint: "đơn mới" } },
+      { href: "/manage-clubs/recruitment/interviews", label: "Phỏng vấn", icon: "chat", allowed: can("recruitment") },
+      { href: "/manage-clubs/form-templates", label: "Biểu mẫu", icon: "clipboard", allowed: can("recruitment") },
+    ] },
+    { title: "Hoạt động", links: [
+      { href: "/manage-clubs/tasks", label: "Giao việc", icon: "check-square", allowed: isStaff, badge: { count: counts.tasks, tone: "danger", hint: "việc quá hạn" } },
+      { href: "/manage-clubs/contribution", label: "Đóng góp", icon: "chart", allowed: isStaff },
+      { href: "/manage-clubs/events", label: "Sự kiện", icon: "calendar", allowed: can("events") },
+    ] },
     { title: "CLB", links: [
       { href: "/manage-clubs/members", label: "Thành viên", icon: "users", allowed: can("members") },
       { href: "/manage-clubs/accounts", label: "Tài khoản", icon: "key", allowed: can("members") },
       { href: "/manage-clubs/teams", label: "Ban", icon: "layers", allowed: can("members") },
       { href: "/manage-clubs/terms", label: "Nhiệm kỳ", icon: "history", allowed: isStaff },
-    ] },
-    { title: "Tuyển thành viên", links: [
-      { href: "/manage-clubs/recruitment", label: "Đợt tuyển", icon: "flag", allowed: can("recruitment") },
-      { href: "/manage-clubs/recruitment/applications", label: "Đơn ứng tuyển", icon: "file", allowed: can("recruitment") },
-      { href: "/manage-clubs/recruitment/interviews", label: "Phỏng vấn", icon: "chat", allowed: can("recruitment") },
-      { href: "/manage-clubs/form-templates", label: "Biểu mẫu", icon: "clipboard", allowed: can("recruitment") },
-    ] },
-    { title: "Hoạt động", links: [
-      { href: "/manage-clubs/tasks", label: "Giao việc", icon: "check-square", allowed: isStaff },
-      { href: "/manage-clubs/contribution", label: "Đóng góp", icon: "chart", allowed: isStaff },
-      { href: "/manage-clubs/events", label: "Sự kiện", icon: "calendar", allowed: can("events") },
     ] },
     { title: "Truyền thông", links: [
       { href: "/manage-clubs/mail", label: "Gửi mail", icon: "mail", allowed: can("mail") },
@@ -105,23 +133,34 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
   const activeTab = tabViews.find((tab) => tab.href === pathname);
   // Keep visited tab trees mounted so their loaded data and form state survive navigation.
   const visibleTabs = tabViews.filter((tab) => visitedTabs.includes(tab.href) || tab.href === activeTab?.href);
-  return <AdminClubProvider value={{ id: selectedClubId, role: current?.role ?? "member", permissions: current?.permissions ?? [], isHead: current?.isHead ?? false, teamId: current?.teamId ?? null, title: current?.title ?? null }}><div className="min-h-screen bg-zinc-50 text-zinc-900 md:flex">
-    {/* Desktop: thanh bên đứng yên bằng chiều cao màn hình, tự cuộn nếu dài; nút Đăng xuất luôn ở đáy màn hình. */}
-    <aside className="flex w-full flex-col border-r bg-white md:sticky md:top-0 md:h-screen md:w-64 md:shrink-0 md:overflow-y-auto">
-      <div className="border-b p-5"><Link href="/" className="text-xs font-bold uppercase tracking-widest text-emerald-700">BIT · Quản trị</Link><label className="mt-5 block text-xs font-semibold text-zinc-500">CLB hiện tại</label>
-        <select aria-label="Chọn CLB" value={selectedClubId} onChange={(e) => void selectClub(e.target.value)} className="mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm">{clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}</select>
-        {current && <div className="mt-2 text-xs text-zinc-500"><p>Vai trò: <span className="font-semibold text-emerald-800">{roleLabel(current.role)}</span>{current.isHead && <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-emerald-700 px-2 py-0.5 font-semibold text-white">Chủ nhiệm</span>}</p>{current.title && <p className="mt-1 break-words">Chức danh: <span className="font-medium text-zinc-700">{current.title}</span></p>}</div>}
+  return <AdminClubProvider value={{ id: selectedClubId, role: current?.role ?? "member", permissions: current?.permissions ?? [], isHead: current?.isHead ?? false, teamId: current?.teamId ?? null, title: current?.title ?? null, fullName: current?.fullName ?? null }}><div className="min-h-screen bg-zinc-50 text-zinc-900 md:flex">
+    {/* Điện thoại: thanh trên gọn, luôn dính; menu mở ra phủ phần còn lại của màn hình. */}
+    <div className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-zinc-200 bg-white px-2 md:hidden">
+      <button type="button" aria-expanded={menuOpen} aria-controls="admin-sidebar" aria-label={menuOpen ? "Đóng menu" : "Mở menu"} onClick={() => setMenuOpen((open) => !open)} className="flex size-11 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600"><Icon name={menuOpen ? "close" : "menu"} size={20} /></button>
+      <p className="min-w-0 truncate text-sm font-semibold">{menuOpen ? "Menu" : currentLabel}</p>
+    </div>
+    {/* Desktop: thanh bên đứng yên bằng chiều cao màn hình; phần menu tự cuộn, tên và nút Đăng xuất luôn ở đáy. */}
+    <aside id="admin-sidebar" className={`${menuOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 top-14 z-30 flex-col border-zinc-200 bg-white md:sticky md:top-0 md:z-auto md:flex md:h-screen md:w-59 md:shrink-0 md:border-r`}>
+      <div className="px-5 pb-3 pt-4">
+        <Link href="/" className="inline-flex min-h-6 items-center rounded text-xs font-bold uppercase tracking-widest text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">BIT · Quản trị</Link>
+        {clubs.length > 1
+          ? <select aria-label="Chọn CLB" value={selectedClubId} onChange={(e) => void selectClub(e.target.value)} className={`${inputClass} mt-1`}>{clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}</select>
+          : <p className="break-words text-[13px] text-zinc-600">{current?.name}</p>}
       </div>
-      <button type="button" aria-expanded={menuOpen} aria-controls="admin-nav" onClick={() => setMenuOpen((open) => !open)} className="flex items-center justify-between border-b px-5 py-3 text-sm font-semibold text-zinc-700 md:hidden"><span className="inline-flex items-center gap-2"><Icon name="menu" /><span>Menu · <span className="text-emerald-800">{currentLabel}</span></span></span><Icon name="chevron-down" className={menuOpen ? "rotate-180" : ""} /></button>
-      <nav id="admin-nav" aria-label="Điều hướng quản trị" className={`${menuOpen ? "block" : "hidden"} p-3 md:block`}>{groups.map((group, index) => <div key={group.title ?? index} className={group.title ? "mt-6" : ""}>
-        {/* Tiêu đề nhóm: chữ thường (chữ hoa tiếng Việt có dấu bị chật); cách nhóm trên rộng hơn khoảng cách giữa các mục. */}
-        {group.title && <p className="px-3 pb-2 text-xs font-medium text-zinc-500">{group.title}</p>}
-        <ul className="space-y-0.5">{group.links.map((link) => {
+      <nav aria-label="Điều hướng quản trị" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{groups.map((group, index) => <div key={group.title ?? index} className={group.title ? "mt-4" : ""}>
+        {group.title && <p className="px-3 pb-1 text-xs font-medium text-zinc-500">{group.title}</p>}
+        <ul>{group.links.map((link) => {
           const active = pathname === link.href;
-          return <li key={link.href}><Link href={link.href} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${active ? "bg-emerald-50 font-semibold text-emerald-800" : "font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900"}`}><Icon name={link.icon} className={active ? "text-emerald-700" : "text-zinc-400"} />{link.label}</Link></li>;
+          return <li key={link.href}><Link href={link.href} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-1 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 md:min-h-8 ${active ? "bg-emerald-50 font-semibold text-emerald-800" : "font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900"}`}>
+            <Icon name={link.icon} className={active ? "text-emerald-700" : "text-zinc-500"} /><span className="min-w-0 flex-1">{link.label}</span>
+            {!!link.badge?.count && <Badge tone={link.badge.tone}>{link.badge.count > 99 ? "99+" : link.badge.count}<span className="sr-only"> {link.badge.hint}</span></Badge>}
+          </Link></li>;
         })}</ul>
       </div>)}</nav>
-      <div className={`${menuOpen ? "block" : "hidden"} mt-auto border-t p-4 md:block`}><p className="truncate text-xs text-zinc-500">{email}</p><Button variant="ghost" size="sm" onClick={signOut} className="mt-2 -ml-3 hover:text-rose-700">Đăng xuất</Button></div>
+      <div className="flex items-center gap-2 border-t border-zinc-200 py-3 pl-5 pr-3">
+        <div className="min-w-0 flex-1"><p title={email} className="truncate text-[13px] font-semibold text-zinc-900">{current?.fullName || email}</p><p className="truncate text-xs text-zinc-500">{current?.title || (current?.isHead ? "Chủ nhiệm" : roleLabel(current?.role ?? "member"))}</p></div>
+        <Button variant="ghost" size="sm" onClick={signOut} className="px-2! hover:text-rose-700">Đăng xuất</Button>
+      </div>
     </aside>
     <main className="min-w-0 flex-1">{visibleTabs.map((tab) => <div key={tab.href} hidden={tab.href !== activeTab?.href}>{can(tab.permission) ? tab.content : <NoPermission permission={tab.permission!} />}</div>)}{!activeTab && children}</main>
   </div></AdminClubProvider>;

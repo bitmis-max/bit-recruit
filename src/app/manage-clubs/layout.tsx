@@ -22,7 +22,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
     const row = mine.get(club.id);
     return {
       ...club, role: row?.role ?? "member", permissions: (row?.permissions as string[] | null) ?? [],
-      isHead: row?.is_head === true, teamId: (row?.team_id as string | null) ?? null, title: (row?.title as string | null) ?? null,
+      isHead: row?.is_head === true, teamId: (row?.team_id as string | null) ?? null, title: (row?.title as string | null) ?? null, fullName: (row?.full_name as string | null) ?? null,
     };
   });
   const cookieStore = await cookies();

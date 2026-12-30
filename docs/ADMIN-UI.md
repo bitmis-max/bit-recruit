@@ -33,7 +33,7 @@ Import tương đối, ví dụ `import { Button } from "../ui/Button";`
 <ButtonLink href="/manage-clubs/members" variant="secondary" size="sm">Xem</ButtonLink>
 ```
 
-- `variant`: `primary | secondary | ghost | danger` (mặc định `secondary`). `size`: `sm` (30px) | `md` (36px, mặc định).
+- `variant`: `primary | secondary | ghost | danger` (mặc định `secondary`). `size`: `sm` (30px) | `md` (36px, mặc định). Trên điện thoại tự cao lên 40px và 44px.
 - `type` mặc định là `"button"`: nút gửi form phải ghi `type="submit"`.
 - `loading` = vô hiệu hóa + `aria-busy`; tự đổi chữ nút ("Đang lưu…") ở chỗ gọi.
 - Nhận mọi thuộc tính của `<button>` (`onClick`, `disabled`, `aria-*`, `className`…).
@@ -81,6 +81,30 @@ Không có viền, đặt trong `Panel`.
 ```tsx
 <Panel padded={false}><EmptyState title="Chưa có sự kiện" description="Thêm sự kiện đầu tiên." action={<Button variant="primary" icon="plus" onClick={open}>Thêm sự kiện</Button>} /></Panel>
 ```
+
+### ActionMenu, FilterTabs, Badge, Toast
+
+```tsx
+<ActionMenu label="Khác" items={[{ key: "failed", label: "Chuyển sang Không đạt" }]} onSelect={(key) => …} />
+<FilterTabs label="Lọc theo trạng thái" value={tab} onChange={setTab} options={[{ value: "all", label: "Tất cả", count: 29 }]} />
+<Badge tone="warning">Đã đầy</Badge>
+{notice && <Toast onClose={() => setNotice("")} action={<Button size="sm" onClick={undo}>Hoàn tác</Button>}>{notice}</Toast>}
+```
+
+- `ActionMenu`: gom hành động phụ sau một nút, để mỗi vùng chỉ còn một nút nổi bật.
+- `Toast`: dùng ở màn thao tác liên tục, vì `Notice` chèn vào trang sẽ đẩy nút đang bấm đi chỗ khác. Lỗi ở lại tới khi đóng.
+
+### EditDrawer (`src/components/admin/EditDrawer.tsx`)
+
+Khung sửa trượt từ bên phải, dùng khi sửa một dòng trong bảng dài (Thành viên, Tài khoản): đóng xong danh sách vẫn ở nguyên chỗ. Esc và nút X gọi `onClose`; màn gọi tự hỏi lại nếu còn thay đổi chưa lưu. Thêm mới vẫn dùng `CreatePanel`.
+
+```tsx
+<EditDrawer open={!!editing} title="Sửa thành viên" onClose={close}><form>…</form></EditDrawer>
+```
+
+### Màn danh sách + chi tiết
+
+Mẫu: `ApplicationsManager.tsx`, `InterviewsManager.tsx`. Từ 1024px danh sách và chi tiết nằm cạnh nhau, luôn mở sẵn mục đầu tiên. Hẹp hơn thì chi tiết thay chỗ danh sách, có nút quay lại. Dữ liệu đang gõ giữ ở component cha để không mất khi đổi mục.
 
 ### Field, inputClass
 

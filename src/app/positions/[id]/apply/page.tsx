@@ -6,8 +6,7 @@ import ApplyForm from "../../../../components/ApplyForm";
 import { RecruitmentHero } from "../../../../components/recruitment/RecruitmentHero";
 import { createSupabaseServerClient } from "../../../../lib/supabase/server";
 import type { ApplicationForm, FormQuestion } from "../../../../lib/recruitment/types";
-
-type InterviewSession = { id: string; position_id: string; start_time: string; end_time: string };
+import { choosableSessions, type PublicSession } from "../../../../lib/recruitment/pipeline";
 
 async function ApplyContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -33,7 +32,7 @@ async function ApplyContent({ params }: { params: Promise<{ id: string }> }) {
 
   let form: ApplicationForm | null = null;
   let questions: FormQuestion[] = [];
-  let interviewSessions: InterviewSession[] = [];
+  let interviewSessions: PublicSession[] = [];
   const { data: formData } = await supabase.from("application_forms")
     .select("id,name,description")
     .eq("position_id", position.id)
@@ -51,9 +50,12 @@ async function ApplyContent({ params }: { params: Promise<{ id: string }> }) {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (supabaseUrl && serviceRoleKey) {
     const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
-    const sessionsQuery = admin.from("interview_sessions").select("id,position_id,start_time,end_time").eq("position_id", position.id).gte("end_time", new Date().toISOString()).order("start_time");
-    const { data: sessionRows } = await sessionsQuery;
-    interviewSessions = (sessionRows ?? []) as InterviewSession[];
+    // Chỉ ca vòng 1: vòng sau do Ban tuyển xếp. Link họp và ghi chú không đưa ra trang công khai.
+    const { data: sessionRows } = await admin.from("interview_sessions")
+      .select("id,start_time,end_time,location,capacity,interview_assignments(status)")
+      .eq("position_id", position.id).eq("round", 1).gte("end_time", new Date().toISOString())
+      .order("start_time").order("location").order("id");
+    interviewSessions = choosableSessions(sessionRows ?? []);
   }
 
   return (
