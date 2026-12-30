@@ -46,5 +46,7 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return NextResponse.redirect(new URL("/login?error=oauth", requestUrl.origin));
+  // Đăng ký mới đang tắt: Gmail chưa có tài khoản thì Supabase trả mã này thay vì code.
+  const reason = requestUrl.searchParams.get("error_code") === "signup_disabled" ? "no_account" : "oauth";
+  return NextResponse.redirect(new URL(`/login?error=${reason}`, requestUrl.origin));
 }

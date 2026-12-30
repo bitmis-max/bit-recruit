@@ -53,7 +53,7 @@ Mục nào không có quyền sẽ **bị ẩn** khỏi menu. Vào thẳng đư�
   - Thành viên → trang cá nhân `/me`.
   - Ban chủ nhiệm / Ban chủ chốt → trang **Quản trị** (`/manage-clubs`). Nút "Quản trị" cũng có ở thanh trên cùng.
 
-> Báo lỗi "không có tài khoản" hoặc vào được nhưng thấy "Chưa có CLB được gán": nhờ người quản lý thành viên kiểm tra email trong hồ sơ của bạn có đúng Gmail bạn vừa chọn không.
+> Báo "Gmail này chưa được CLB cấp tài khoản": bấm **Tiếp tục với Google** lại và chọn đúng Gmail đã đăng ký. Vẫn lỗi, hoặc vào được nhưng thấy "Chưa có CLB được gán": nhờ người quản lý thành viên kiểm tra email trong hồ sơ của bạn có đúng Gmail bạn vừa chọn không.
 
 ---
 

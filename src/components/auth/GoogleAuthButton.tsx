@@ -18,13 +18,16 @@ export function GoogleAuthButton({ next }: { next?: string }) {
     }
 
     setLoading(true);
-    const requestedNext = new URLSearchParams(window.location.search).get("next");
+    const params = new URLSearchParams(window.location.search);
+    const requestedNext = params.get("next");
+    // Vừa chọn nhầm Gmail: buộc Google hiện bảng chọn, nếu không nó có thể tự vào lại bằng Gmail cũ.
+    const queryParams = params.get("error") === "no_account" ? { prompt: "select_account" } : undefined;
     const destination = safeNextPath(next ?? requestedNext);
     const callback = new URL("/auth/callback", window.location.origin);
     callback.searchParams.set("next", destination);
     const { error: authError } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: callback.toString() },
+      options: { redirectTo: callback.toString(), queryParams },
     });
     if (authError) {
       setError(friendlyError(authError, "Không bắt đầu được đăng nhập Google. Vui lòng thử lại."));
