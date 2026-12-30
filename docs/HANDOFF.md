@@ -4,7 +4,7 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 
 ## Trạng thái
 - **Web:** https://bit-bav.vercel.app (Vercel project `bit-bav`, tài khoản `bitmis-3939`, Auto-assign tên miền production đã bật).
-- **Git:** `main` = `d5cb108` (đã gộp PR #5, #6 của KLinh/PLinh). Nhánh `feat/about-page` (local, chưa push): `174b908` Đợt 7 + `8f8b577` Đợt 8. Các PR đã merge: #1 Đợt 0–3 + import ứng viên, #2 Đợt 4 phân quyền, #4 vá bảo mật + Đợt 6 nhiều ban (gộp một PR), #3 Đợt 5 import thành viên + hướng dẫn. Không còn nhánh đang làm.
+- **Git:** `main` = `cc7b0c9` (merge PR #7: Đợt 7 + 8). Không còn nhánh đang làm. Các PR đã merge: #1 Đợt 0–3 + import ứng viên, #2 Đợt 4 phân quyền, #4 vá bảo mật + Đợt 6 nhiều ban (gộp một PR), #3 Đợt 5 import thành viên + hướng dẫn. Không còn nhánh đang làm.
 - **DB thật** (`rftgnkgnyvtehnsjwuhp`): đã nâng cấp từ schema legacy, giữ dữ liệu (55 đơn, 2365 câu trả lời…). Migration local = remote: `20261023000000` (baseline, đánh dấu bằng `migration repair`) → `20261110` vai trò/nhiệm kỳ → `20261111` giao việc → `20261112` Facebook/khung avatar → `20261113` thu quyền anon → `20261114` import ứng viên → `20261115` phân quyền → `20261116` import thành viên. → `20261117` vá bảo mật → `20261118` nhiều ban (người dùng đã `db push` 2026-11-11; lead kiểm chứng chỉ đọc: bảng `club_member_teams` có RLS + 1 policy, `set_member_teams` chỉ service_role, anon không ghi được bảng nào, 2 bucket mẫu đã khóa).
 - **Dữ liệu quản trị hiện có:** 1 Chủ nhiệm (tài khoản BIT, owner `is_head`), 2 thành viên. Chưa ai khác có tài khoản / quyền.
 - **Test (local):** `npm test` 111/111, `npx supabase test db` 1041/1041 (9 file). tsc sạch, build sạch.
@@ -37,7 +37,7 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 
 ## Quyết định đã chốt
 - Người dùng: vai trò/quyền như trên; nhắc qua web + Gmail (không Messenger); Facebook/avatar bằng bookmarklet; nâng cấp DB giữ dữ liệu; import thành viên bằng nút Import Excel; lead tự lên kế hoạch và làm tiếp, cập nhật HANDOFF thường xuyên.
-- Lead: tài khoản thành viên tạo không gửi mail, đăng nhập Google; mỗi vị trí một biểu mẫu (giữ `position_id`, SQL đổi sang `campaign_id` của main ngày 27/10 đã lưu trữ ở `supabase/migration/legacy/` với dòng "KHÔNG CHẠY"); việc `closed` không tính bỏ lỡ cho người còn chờ; email nhận nhắc lấy từ `club_members.email`; trang scan không tick sẵn; import không đổi vai trò/quyền/tài khoản.
+- Lead: tài khoản thành viên tạo không gửi mail, đăng nhập Google; mỗi vị trí một biểu mẫu (giữ `position_id`, SQL đổi sang `campaign_id` của main ngày 27/10 đã lưu trữ ở `supabase/migration/legacy/` với dòng "KHÔNG CHẠY"); việc `closed` không tính bỏ lỡ cho người còn chờ; email nhận nhắc lấy từ `club_members.email`; trang scan không tick sẵn (đã đổi ở Đợt 9); import không đổi vai trò/quyền/tài khoản.
 
 ## Đợt bảo mật (2026-11-11) — ĐÃ LÊN PRODUCTION (vào `main` qua PR #4, migration `20261117` đã đẩy)
 - Rà soát: API, RLS, storage, thư viện, header. Báo cáo đã gửi người dùng; người dùng duyệt Đợt A.
@@ -58,13 +58,13 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 - File import của người dùng (Downloads): `ban-chuyen-mon-import.xlsx`, `ban-truyen-thong-import.xlsx`, `ban-to-chuc-import.xlsx` — chỉ import SAU khi Đợt 6 lên DB thật. Link Facebook dạng /share/ đã đổi sang link trang cá nhân thật.
 - Còn để ngỏ (thấp): PATCH thành viên không nguyên tử (cập nhật trường rồi mới set ban); chưa có test cho API route.
 
-## Đợt 7: sửa lỗi từ đợt rà soát (nhánh `fix/audit-round`, commit local 2026-11-26, CHƯA push)
+## Đợt 7: sửa lỗi từ đợt rà soát — đã lên production cùng PR #7
 - Hợp đồng: `docs/CONTRACT.md` (Đợt 7). Hợp đồng Đợt 6 đổi tên thành `docs/CONTRACT-6.md`.
-- Migration `20261119000000_audit_fixes.sql` (CHƯA lên DB thật) + test `supabase/tests/audit_fixes.test.sql`.
+- Migration `20261119000000_audit_fixes.sql` (đã lên DB thật 2026-11-28) + test `supabase/tests/audit_fixes.test.sql`.
 - Kiểm chứng 2026-11-26: unit 140/140, tsc sạch. pgTAP CHƯA chạy lại trong phiên này (Docker tắt). Lint còn lỗi `set-state-in-effect` cũ (xem nợ kỹ thuật).
 - Đã gộp `origin/main` (d5cb108: trang chủ, navbar, trang sự kiện của KLinh/PLinh) vào nhánh.
 
-## Đợt 8 (2026-11-26 → 28): trang Giới thiệu + dọn admin — commit local `8f8b577` trên `feat/about-page`, CHƯA push, migration 20261119 + 20261120 CHƯA lên DB thật
+## Đợt 7 + 8 — ĐÃ LÊN PRODUCTION (2026-11-28): PR #7 merge (`cc7b0c9`), migration 20261119 + 20261120 đã `db push` (lead kiểm chỉ đọc: 4 ban có duties + fit_for, anon không đọc meeting_link)
 - Người dùng chọn: trang `/clubs` làm lại theo hướng "bản đồ cơ cấu" (4 ban dạng thẻ); thêm 2 trường cho ban ("Việc chính", "Hợp với bạn nếu…") vào DB, sửa được trong Quản lí ban; lead soạn nháp nội dung. Ảnh ban đã sửa được trong admin (không làm thêm). Nhánh `feat/about-page` tách từ `fix/audit-round`.
 - Admin: rà soát trước (chụp từng màn trên local), gửi người dùng duyệt rồi mới sửa.
 - Đã làm (chưa commit): migration `20261120000000_team_profile.sql` (+ nháp nội dung 4 ban) + test `team_profile.test.sql`; trang `/clubs` mới (`ClubTeamCards.tsx` thay `ClubStructureTabs.tsx`); `FlipClockCountdown` không còn nút "Đăng ký ngay" khi chưa có đợt mở (thay bằng nút Facebook); `TeamsManager` thêm ô "Việc chính" + "Hợp với bạn nếu…". Hợp đồng `docs/CONTRACT.md` (Đợt 8).
@@ -83,7 +83,27 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 - Kiểm chứng sau sửa: unit 144/144, pgTAP 1120/1120, tsc sạch; chụp `/`, `/events`, `/positions`, `/clubs` (đợt mở không hạn hiện "Đăng ký ngay").
 - Rà soát admin (2026-11-26) — kết quả gốc: menu 13 mục phẳng; Tổng quan trống; form "tạo mới" luôn mở chiếm cột trái (Thành viên, Đợt tuyển, Giao việc); trang Đợt tuyển nhúng cả trình sửa biểu mẫu (211 nút, dài ~16.000px); bảng Đơn ứng tuyển tràn ngang (cột "Câu trả lời" bị cắt); nhãn nhỏ không thống nhất ("Quản trị CLB"/"Không gian CLB"), "Quản lí"/"Quản lý"; chữ "trang Khám phá CLB" ở Quản lí ban đã lỗi thời (nay là "Giới thiệu").
 
+## Kiểm tra luồng + tài liệu BA (2026-12-29) — chỉ có tài liệu, CHƯA commit, chưa sửa code
+- Bộ tài liệu BA mới ở `docs/ba/` (bắt đầu từ `docs/ba/README.md`).
+- Đã chạy trên local: unit 144/144, pgTAP 1120/1120, build sạch, đi thử web với 4 vai trò. Không đụng DB thật.
+- Lỗi cần sửa: xem `docs/ba/05-ket-qua-kiem-tra-luong.md` (L01–L14). Mức Cao, đã tái hiện: L01 không xếp được vòng 2, L02 đơn hiện cả ca vòng 2, L03 gộp hai phòng cùng giờ.
+- Chờ người dùng quyết: có sửa L01–L04 không; các câu hỏi ở mục 6 của `docs/ba/01-tong-quan-va-pham-vi.md`.
+
+## Web chậm (2026-12-29) — PR #8 (nhánh `perf/region-loading`), chờ `bitmis-max` merge
+- Nguyên nhân: hàm Vercel chạy ở Mỹ (`iad1`), DB ở Seoul (`ap-northeast-2`). Đo production trước khi sửa: `/` 1,6–2,8s, `/clubs` `/events` `/positions` 1,0–2,1s, `/login` (tĩnh) 0,13s.
+- Đã sửa: `vercel.json` `"regions": ["icn1"]`; `loading.tsx` cho `/clubs`, `/events`, `/positions` (dùng `PublicLoading`). Trang quản trị không cần: đo trước/sau như nhau.
+- Sau deploy: đo lại, header `X-Vercel-Id` phải có `icn1` thay `iad1`.
+
+## Thiết kế lại trang quản trị (2026-12-29) — đợt 1 xong ở local, nhánh `feat/admin-redesign`, CHƯA commit
+- Bản vẽ người dùng đã duyệt (yêu cầu: không rối, UX thật tốt): https://claude.ai/artifact/HWTwTk8aUDBCDcqNyDcEBv
+- Đợt 1 đã làm: menu (có số đơn mới / việc quá hạn, thanh trên cho điện thoại), Tổng quan, Đơn ứng tuyển, Phỏng vấn. Chỉ FE, không đổi database.
+- Sửa luôn L01 (xếp vòng 2), L04 (điểm danh, chuyển ca, gỡ khỏi ca), L06 (gửi mail cho đơn đã chọn).
+- Logic thuần ở `src/lib/recruitment/pipeline.ts`, test ở `tests/unit/pipeline.test.ts`. Component mới trong `ui/`: ActionMenu, FilterTabs, Badge, Toast (xem `docs/ADMIN-UI.md`).
+- Đợt sau: Thành viên, Giao việc (có trong bản vẽ), rồi 10 mục còn lại.
+
 ## Còn mở / nợ kỹ thuật
+- **Làm cuối (người dùng quyết 2026-12-29): đối chiếu Facebook nhanh hơn.** Bài thường đăng ở Fanpage. Đề xuất: dán link → mở bài → bấm dấu trang → hiện ngay ai chưa tương tác (lọc theo ban, chép danh sách, gộp cảm xúc + bình luận, gợi ý trùng tên). Không làm tự quét bằng Chromium/tiện ích (điều khoản Facebook cấm). Hướng thêm sau: Graph API của Page, chưa thử có trả đủ tên không.
+- Người dùng bảo từ từ hãy đẩy nhánh `feat/admin-redesign` lên `main`.
 - Câu hỏi chưa trả lời: gộp "Kết nạp" + "Tạo tài khoản" thành 1 bước? (đang giữ 2 bước).
 - `xlsx@0.18.5` có lỗ hổng high chưa vá trên npm (dùng cho import và gửi mail) → chọn: bản SheetJS chính chủ ≥ 0.20 hoặc chỉ nhận CSV.
 - Chống spam form ứng tuyển (Cloudflare Turnstile, cần tài khoản Cloudflare).
@@ -93,3 +113,15 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 - Lint `react-hooks/set-state-in-effect` ở các màn quản trị cũ (mẫu `useEffect(() => { void load(); })`).
 - `form_templates` dùng chung mọi CLB (chấp nhận khi chỉ có BIT).
 - Supabase gửi mail mặc định ~2 mail/giờ: chỉ ảnh hưởng nút "Mời" / quên mật khẩu; cần thì cấu hình SMTP riêng.
+
+## Đợt 9 (2026-12-30) — CODE XONG, đã đẩy nhánh `feat/admin-redesign`, chưa merge, chưa lên production
+- Người dùng: "cứ làm hết đi xong tôi merge sau". Hợp đồng: `docs/CONTRACT.md` (hợp đồng cũ thành `CONTRACT-8.md`).
+- Phạm vi: L02, L03, L05, L07–L14; chỉnh các màn quản trị còn lại; thay `xlsx`; chống spam form; CI; cuối cùng là Đối chiếu Facebook bản gọn (không tự quét).
+- Lead chọn thay CLB (dễ đổi lại): L07 chỉ cảnh báo, không tự mở khóa; L05 không làm trang tra cứu (vì kết quả sẽ lộ ngay khi Ban tuyển đổi trạng thái), chỉ sửa câu hứa trên form.
+- Đã làm: L02, L03, L08, L10–L14 sửa hẳn; L05, L07, L09 một phần (xem `docs/ba/05-ket-qua-kiem-tra-luong.md`). Toàn bộ màn quản trị theo bản thiết kế mới; Đối chiếu Facebook viết lại (dán link, tab Chưa tương tác, chép danh sách, gộp nhiều lần quét); `xlsx` 0.20.3 từ SheetJS; CI `.github/workflows/ci.yml`.
+- **Thứ tự lên production:** (1) người dùng chạy `npx supabase db push --remote --dry-run`, thấy đúng một migration `20261230000000_apply_flow` thì chạy `npx supabase db push --remote`; (2) sau đó mới merge PR. Ngược lại thì lưu danh sách nhiệm kỳ và sửa link bài của việc sẽ lỗi.
+- Kiểm chứng (local): pgTAP 1207/1207, unit 164/164, tsc sạch, build sạch, eslint 22 vấn đề cũ (không tăng). Đi thử bằng trình duyệt với 4 vai trò, 15 trang ở 1280 và 375px; import Excel ở Thành viên và Gửi mail với `xlsx` mới.
+- Reviewer rà xong: không có lỗi quyền, RLS, lộ khóa. Đã sửa 7 điểm: hai bài khác nhau không gộp được, gộp tay thì không chọn sẵn; ca vừa đầy thì giữ đơn đang điền và tải lại danh sách ca; câu trả lời trùng số điện thoại không bị ẩn; hỏi trước khi bỏ ô sửa việc; bỏ lọc ban khi đổi CLB; tải câu trả lời lỗi vẫn thêm được ứng viên; không gợi ý người đã có Facebook.
+- **Đổi quyết định cũ:** trang đối chiếu nay CHỌN SẴN người đã tương tác khi đúng bài của việc (trước: không tick sẵn). Vẫn phải bấm "Đánh dấu xong". Việc thay avatar vẫn không chọn sẵn.
+- Để ngỏ: sửa điểm danh từ "Vắng" về "Đã đến" có thể làm ca vượt sức chứa (ghi đúng thực tế nên không chặn); `nodemailer` còn cảnh báo audit, nâng lên là đổi major, phần có lỗi (SMTP) không dùng; chưa có captcha; mức 100 đơn/10 phút/mạng có thể chạm nếu nộp đông bằng wifi trường.
+- Chưa kiểm chứng: Gmail, Facebook, đăng nhập Google thật; giới hạn theo IP trên Supabase cloud; điện thoại thật; CI chạy trên GitHub.
