@@ -1,127 +1,69 @@
 # Quy tắc giao diện quản trị (`/manage-clubs`)
 
-Bộ dùng chung nằm ở `src/components/admin/ui/`. Chỉ dùng, không sửa. Chế độ thiết kế: Operate (gọn, quen thuộc, thống nhất). Màu: zinc nền, emerald nhấn, rose nguy hiểm, amber cảnh báo.
-Mẫu tham khảo: `src/components/admin/recruitment/TeamsManager.tsx`, `src/components/admin/AdminOverview.tsx`.
+Bộ dùng chung nằm ở `src/components/admin/ui/`. Chỉ dùng, không sửa. Chế độ thiết kế: Operate (gọn, quen thuộc, thống nhất).
+Mẫu tham khảo: `AdminOverview.tsx`, `AdminShell.tsx`. Màu và biến CSS: `src/app/globals.css`.
 
 ## Nguyên tắc
 
-1. **Đầu trang = `PageHeader`**: h1 + mô tả ngắn (nếu cần) + hành động bên phải. Không có nhãn nhỏ phía trên tiêu đề.
-2. **Một hành động chính mỗi màn** (`primary`). Còn lại `secondary` hoặc `ghost`. Không đặt 2 nút đặc cạnh nhau.
-3. **Danh sách trước, form sau.** Form tạo mới ẩn sau nút "Thêm …" (primary, ở PageHeader), mở trong `CreatePanel` phía trên danh sách. Danh sách dùng hết bề ngang.
-4. **Xóa không nằm trên mỗi dòng.** "Xóa" là nút `danger` ở cuối form sửa/chi tiết, giữ hộp xác nhận cũ. Trên dòng chỉ còn 1 hành động.
-5. **Không lồng khung trong khung.** Một cấp viền (`Panel`). Nhóm bên trong dùng khoảng cách hoặc đường kẻ mảnh.
-6. **Thông báo dùng `Notice`**, không tự viết class thông báo.
-7. **Icon dùng `Icon`.** Không dùng ký tự ☰ ▲ ▼ ✕ + ⠿ làm icon.
-8. **Đủ trạng thái**: hover, focus-visible, disabled, đang tải (khung chờ `animate-pulse`, không spinner giữa nội dung), rỗng (`EmptyState`), lỗi.
-9. **Mobile 375px không tràn ngang.** Bảng rộng thì bọc `overflow-x-auto` trong khung riêng hoặc đổi thành danh sách.
+1. **Trang là một khung trắng phẳng** do `AdminShell` dựng sẵn (lề, bề rộng 1240px). Màn chỉ trả `<section>`, không tự thêm `max-w-*`, `p-*`, viền hay nền bao ngoài.
+2. **Đầu trang = `PageHeader`**: h1 + mô tả một câu + hành động bên phải. Không có nhãn nhỏ phía trên tiêu đề.
+3. **Một nút `primary` mỗi màn.** Còn lại `secondary`, `ghost`.
+4. **Ít khung.** `Panel` chỉ có tiêu đề và một đường kẻ. Danh sách ngăn nhau bằng đường kẻ mảnh (`divide-y divide-line`), chữ thẳng lề với tiêu đề, không thụt vào. Hàng bấm được: `-mx-3 rounded-lg px-3 hover:bg-canvas`.
+5. **Màu chỉ nằm ở dữ liệu.** Trạng thái đơn dùng `StatusDot`; xong/đạt dùng `success`; quá hạn/lỗi dùng `danger`; gần hạn/đầy dùng `warning`. Nền chữ nhật tô màu để trang trí thì bỏ.
+6. **Thêm và sửa đều mở trong `Drawer`** (ngăn kéo bên phải). Danh sách phía sau giữ nguyên chỗ cuộn.
+7. **Xóa không nằm trên mỗi dòng.** "Xóa" là nút `danger` ở cuối form sửa, hỏi lại bằng `Modal` có nút `danger-solid`.
+8. **Báo kết quả bằng `Toast`** (đáy màn hình, không đẩy nội dung), kèm `ToastButton` "Hoàn tác" khi làm ngược lại được. `Notice` chỉ cho lời nhắc nằm sẵn trong trang.
+9. **Đủ trạng thái**: hover, focus, disabled, đang tải (khối `animate-pulse bg-wash`, không vòng xoay), rỗng (`EmptyState`), lỗi (nói rõ và có "Tải lại").
+10. **Điện thoại (dưới 1024px, tiền tố `max-lg:`)**: không tràn ngang ở 375px, nút cao 44px, bảng rộng đổi thành danh sách.
 
-Khung trang: `<section className="mx-auto max-w-6xl p-5 sm:p-8">` rồi `PageHeader`, các `Notice`, `CreatePanel`, nội dung.
-Chữ: h1 `text-2xl font-semibold`, h2 trong Panel `text-base font-semibold`, thân `text-sm`, phụ `text-xs text-zinc-500`.
+Chữ: h1 và số lớn dùng `font-display` (Phudu); h2 17px đậm; thân 15px; chữ phụ `text-[14px] text-muted`; nhỏ nhất 13px (`text-xs`). Số trong bảng: `tabular-nums`.
+Bo góc: `rounded-lg` (4px) cho nút và ô nhập, `rounded-xl` (6px) cho khung nổi. Không đổ bóng, trừ thứ nổi lên trên trang (menu, hộp thoại).
 
 ## Component
-
-Import tương đối, ví dụ `import { Button } from "../ui/Button";`
-
-### Button, ButtonLink
 
 ```tsx
 <Button variant="primary" icon="plus" onClick={openCreate}>Thêm thành viên</Button>
 <Button type="submit" variant="primary" loading={busy}>{busy ? "Đang lưu…" : "Lưu"}</Button>
-<Button variant="secondary" size="sm" icon="upload">Import Excel</Button>
-<Button variant="danger" icon="trash" onClick={remove}>Xóa ban</Button>
 <Button variant="ghost" size="sm" icon="arrow-up" aria-label="Chuyển lên" />   {/* chỉ icon: bắt buộc aria-label */}
-<ButtonLink href="/manage-clubs/members" variant="secondary" size="sm">Xem</ButtonLink>
+<ButtonLink href="/manage-clubs/members">Xem</ButtonLink>
 ```
-
-- `variant`: `primary | secondary | ghost | danger` (mặc định `secondary`). `size`: `sm` (30px) | `md` (36px, mặc định). Trên điện thoại tự cao lên 40px và 44px.
-- `type` mặc định là `"button"`: nút gửi form phải ghi `type="submit"`.
-- `loading` = vô hiệu hóa + `aria-busy`; tự đổi chữ nút ("Đang lưu…") ở chỗ gọi.
-- Nhận mọi thuộc tính của `<button>` (`onClick`, `disabled`, `aria-*`, `className`…).
-
-### PageHeader
+`variant`: `primary | secondary | ghost | danger | danger-solid | inverse` (mặc định `secondary`; `inverse` chỉ dùng trên nền mực). `size`: `sm` 32px, `md` 38px; điện thoại tự cao lên 40 và 44px. `type` mặc định là `"button"`.
 
 ```tsx
-<PageHeader title="Thành viên" description="Danh sách thành viên CLB." actions={<Button variant="primary" icon="plus" onClick={open}>Thêm thành viên</Button>} />
-```
-
-### Panel
-
-```tsx
-<Panel title="Danh sách" actions={<Button variant="secondary" size="sm">Lọc</Button>}>…</Panel>
-<Panel padded={false}><div className="overflow-x-auto"><table>…</table></div></Panel>   {/* bảng tràn mép */}
-```
-
-### CreatePanel
-
-Mở tại chỗ, không phải modal. Esc và nút X gọi `onClose`; focus vào phần tử có `data-autofocus` (không có thì ô nhập đầu). Tự đặt nút "Hủy" trong form nếu cần.
-
-```tsx
-<CreatePanel open={creating} title="Thêm thành viên" onClose={() => setCreating(false)}>
+<Drawer open={creating} title="Thêm thành viên" onClose={close}>
   <form onSubmit={save} className="space-y-4">
-    <Field label="Họ tên"><input required value={name} onChange={…} className={inputClass} data-autofocus /></Field>
-    <div className="flex gap-2"><Button type="submit" variant="primary" loading={busy}>Thêm</Button><Button onClick={() => setCreating(false)}>Hủy</Button></div>
+    <Field label="Họ và tên"><input required className={inputClass} /></Field>
+    <div className={drawerActions}><Button type="submit" variant="primary">Thêm thành viên</Button><Button onClick={close}>Hủy</Button></div>
   </form>
-</CreatePanel>
+</Drawer>
 ```
-
-### Notice
+`drawerActions` (xuất từ `ui/Drawer`) là hàng nút dính đáy, đặt cuối form. `wide` cho form dài. Mở ra tự focus ô đầu (hoặc `data-autofocus`); đã gõ thì bấm ra ngoài không đóng.
 
 ```tsx
-{error && <Notice tone="error">{error}</Notice>}
-{notice && <Notice tone="success">{notice}</Notice>}
-<Notice tone="warning" action={<Button variant="secondary" size="sm">Tạo tài khoản</Button>}>3 thành viên chưa có tài khoản.</Notice>
+{confirming && <Modal title="Xóa ban?" onClose={cancel} busy={busy} footer={<><Button data-autofocus="" onClick={cancel}>Hủy</Button><Button variant="danger-solid" onClick={remove}>Xóa</Button></>}>…</Modal>}
+<Modal size="lg" title="Import Excel" onClose={close}>…</Modal>
+{notice && <Toast onClose={clear} action={<ToastButton onClick={undo}>Hoàn tác</ToastButton>}>{notice}</Toast>}
+{selected.length > 0 && <ActionBar label={`${selected.length} đơn đã chọn`}><Button>…</Button><Button variant="inverse">Bỏ chọn</Button></ActionBar>}
 ```
+`Modal`, `Toast`, `ActionBar`: chỉ render khi cần (`{x && <…/>}`); chuyển động đóng tự chạy.
 
-`tone`: `error` (rose, `role="alert"`) | `success` | `warning` | `info` (mặc định). Có sẵn `mb-4`.
+- `Panel title actions padded`: `padded={false}` khi bên trong là danh sách hoặc bảng.
+- `FilterTabs`: hàng lọc có số đếm. `Segmented`: chọn 1 trong 2 đến 4 lựa chọn ngắn, thay cho `<select>` ở thao tác lặp nhiều (điểm danh, kết quả); `tone: "good" | "bad"` tô xanh lá hoặc đỏ khi chọn.
+- `Badge tone`: `neutral | info | warning | danger | success`. `StatusDot status`: trạng thái đơn; `statusColor` cho thanh màu. `Progress value`: thanh mảnh 0 đến 1, luôn kèm số bằng chữ.
+- `ActionMenu`: gom hành động phụ sau một nút. `EmptyState title description action`. `Notice tone action`.
+- `Field label hint error`: nhãn + một ô nhập, tự gắn `aria-describedby`, `aria-invalid`. `inputClass` cho mọi ô nhập, `checkClass` cho ô tick và nút tròn.
+- `Icon name size`: danh sách tên trong `ui/Icon.tsx`. Không dùng ký tự ☰ ▲ ✕ làm icon.
 
-### EmptyState
+## Mẫu bố cục
 
-Không có viền, đặt trong `Panel`.
-
+**Danh sách + chi tiết** (Đơn ứng tuyển, Phỏng vấn, Biểu mẫu, Ban): từ 1024px nằm cạnh nhau, luôn mở sẵn mục đầu; hẹp hơn thì chi tiết thay chỗ danh sách, có nút quay lại.
 ```tsx
-<Panel padded={false}><EmptyState title="Chưa có sự kiện" description="Thêm sự kiện đầu tiên." action={<Button variant="primary" icon="plus" onClick={open}>Thêm sự kiện</Button>} /></Panel>
+<div className="border-b border-line lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+  <ul>…hàng: `border-b border-line`, đang chọn: `bg-primary-soft`, hover: `bg-canvas`…</ul>
+  <div className="lg:border-l lg:border-line lg:pb-6 lg:pl-7 lg:pt-5"><div className="lg:sticky lg:top-5">…</div></div>
+</div>
 ```
 
-### ActionMenu, FilterTabs, Badge, Toast
+**Bảng**: `<div className="overflow-x-auto"><table className="w-full">`, đầu cột `text-left text-[13px] font-medium text-muted border-b border-line`, ô `py-3 pr-3 border-b border-line`, hàng `hover:bg-canvas`. Không tô nền đầu bảng. Điện thoại: đổi thành danh sách.
 
-```tsx
-<ActionMenu label="Khác" items={[{ key: "failed", label: "Chuyển sang Không đạt" }]} onSelect={(key) => …} />
-<FilterTabs label="Lọc theo trạng thái" value={tab} onChange={setTab} options={[{ value: "all", label: "Tất cả", count: 29 }]} />
-<Badge tone="warning">Đã đầy</Badge>
-{notice && <Toast onClose={() => setNotice("")} action={<Button size="sm" onClick={undo}>Hoàn tác</Button>}>{notice}</Toast>}
-```
-
-- `ActionMenu`: gom hành động phụ sau một nút, để mỗi vùng chỉ còn một nút nổi bật.
-- `Toast`: dùng ở màn thao tác liên tục, vì `Notice` chèn vào trang sẽ đẩy nút đang bấm đi chỗ khác. Lỗi ở lại tới khi đóng.
-
-### EditDrawer (`src/components/admin/EditDrawer.tsx`)
-
-Khung sửa trượt từ bên phải, dùng khi sửa một dòng trong bảng dài (Thành viên, Tài khoản): đóng xong danh sách vẫn ở nguyên chỗ. Esc và nút X gọi `onClose`; màn gọi tự hỏi lại nếu còn thay đổi chưa lưu. Thêm mới vẫn dùng `CreatePanel`.
-
-```tsx
-<EditDrawer open={!!editing} title="Sửa thành viên" onClose={close}><form>…</form></EditDrawer>
-```
-
-### Màn danh sách + chi tiết
-
-Mẫu: `ApplicationsManager.tsx`, `InterviewsManager.tsx`. Từ 1024px danh sách và chi tiết nằm cạnh nhau, luôn mở sẵn mục đầu tiên. Hẹp hơn thì chi tiết thay chỗ danh sách, có nút quay lại. Dữ liệu đang gõ giữ ở component cha để không mất khi đổi mục.
-
-### Field, inputClass
-
-`Field` bọc nhãn + một control (input/select/textarea) và tự gắn `aria-describedby`, `aria-invalid`. `inputClass` dùng cho mọi ô nhập.
-
-```tsx
-<Field label="Email" hint="Dùng để tạo tài khoản." error={emailError}><input type="email" value={email} onChange={…} className={inputClass} /></Field>
-<Field label="Ghi chú"><textarea rows={3} className={inputClass} /></Field>
-```
-
-Ô nhập không nằm trong `Field` (vd. ô lọc) vẫn dùng `className={inputClass}` kèm `aria-label`.
-
-### Icon
-
-```tsx
-<Icon name="plus" />            {/* 16px */}
-<Icon name="chevron-down" size={20} className="text-zinc-500" />
-```
-
-Tên: `plus edit trash chevron-down chevron-right arrow-up arrow-down grip close search upload refresh external menu check mail calendar users`. Luôn `aria-hidden`; icon đứng một mình trong nút phải có `aria-label` ở nút. Xoay bằng class (vd. `rotate-180` cho chevron mở/đóng).
+**Mở thẳng một mục từ nơi khác** (`Tìm nhanh`, Tổng quan): đường dẫn `?mo=<id>`, đọc bằng `useLinkParams` trong `adminClient.ts` (mẫu: `ClubMembersManager.tsx`).

@@ -71,8 +71,9 @@ Mục nào không có quyền sẽ **bị ẩn** khỏi menu. Vào thẳng đư�
 ## 4. Ứng viên: nộp đơn
 
 1. Vào trang chủ hoặc **https://bit-bav.vercel.app/positions** → chọn vị trí đang mở tuyển.
-2. Điền biểu mẫu (họ tên, email, SĐT, MSSV, các câu hỏi riêng, chọn ca phỏng vấn nếu có) → gửi. Form chỉ hiện ca **vòng 1** còn chỗ, kèm giờ và địa điểm.
-   - Thiếu câu nào thì form báo và đưa bạn tới đúng câu đó.
+2. Điền lần lượt từng phần: **Thông tin liên hệ** (họ tên, email, SĐT, MSSV), **Câu hỏi**, **Chọn ca phỏng vấn** (nếu có) → gửi. Form chỉ hiện ca **vòng 1** còn chỗ, kèm giờ và địa điểm.
+   - Thiếu câu nào thì form báo và đưa bạn tới đúng câu đó. Muốn sửa phần trước thì bấm vào tên phần đó.
+   - Lỡ đóng trang thì mở lại trên cùng máy, phần đã điền vẫn còn trong 7 ngày. Dùng máy chung thì nên nộp xong trong một lần.
    - Báo "vừa đủ người": có người chọn ca trước bạn. Danh sách ca tự cập nhật, phần đã điền vẫn còn; chọn ca khác rồi gửi lại.
 3. Mỗi email chỉ nộp được **một lần cho mỗi vị trí**.
 4. Hệ thống **không tự gửi kết quả**. Ban tuyển liên hệ qua email hoặc số điện thoại trong đơn.
@@ -111,7 +112,9 @@ Menu bên trái (tùy quyền mà thấy hay không):
 | Đối chiếu Facebook | Xem ai chưa tương tác bài viết, ai đã thay avatar |
 | Khung avatar | Tải khung avatar sự kiện |
 
-Thanh bên hiện vai trò, chức danh và nhãn **Chủ nhiệm** (nếu có).
+Thanh bên hiện vai trò, chức danh và nhãn **Chủ nhiệm** (nếu có). Trên điện thoại, bấm **Menu** để mở danh sách này.
+
+**Tìm nhanh** (hoặc phím **Ctrl + K**): gõ tên người, MSSV hay tên mục, rồi Enter để mở thẳng tới đó.
 
 ---
 
@@ -131,7 +134,7 @@ Thanh bên hiện vai trò, chức danh và nhãn **Chủ nhiệm** (nếu có).
 ### 6.3. Phỏng vấn
 1. **Phỏng vấn → Thêm ca**: vị trí, giờ, vòng (1, 2…), sức chứa, địa điểm hoặc link họp. Ứng viên chọn ca vòng 1 ngay trong form. Nhiều phòng cùng giờ thì ghi rõ địa điểm từng ca để ứng viên phân biệt.
 2. Bấm một ca ở danh sách bên trái. Bấm **Thêm ứng viên**: người đã chọn ca này hoặc đã Đạt vòng trước đứng đầu. Bấm **Sửa ca** để đổi giờ, phòng và chọn người hỗ trợ (cùng ban).
-3. Với mỗi ứng viên, ghi **Tham dự** (Đã xếp / Đã đến / Vắng), **Kết quả** (Chờ / Đạt / Không đạt / Cân nhắc) và **Điểm**. Bấm biểu tượng bút để ghi chú, xem câu trả lời, **Chuyển ca** hoặc **Gỡ khỏi ca**. Xong bấm **Lưu đánh giá** một lần cho cả ca.
+3. Với mỗi ứng viên, bấm chọn tham dự (Đã xếp / Đã đến / Vắng), kết quả (Chờ / Đạt / Không đạt / Cân nhắc), nhập **Điểm** (gõ `8.5` hay `8,5` đều được) và nhận xét. **Web tự lưu**; cuối ca hiện chữ "Đã lưu". Mất mạng thì hiện "… người chưa lưu": giữ nguyên trang, có mạng lại thì bấm **Lưu đánh giá**. Đọc đơn bằng **Xem câu trả lời**; **Chuyển ca** hoặc **Gỡ khỏi ca** nằm trong **Khác**.
 4. Có vòng sau: bấm **Chuyển … người Đạt sang vòng 2** rồi chọn ca. Hệ thống không tự báo ứng viên, hãy gửi mail cho họ.
 
 ### 6.4. Duyệt đơn và kết nạp
@@ -155,19 +158,20 @@ Dùng khi CLB thu đơn bằng Google Form/Sheet.
 ## 7. Thành viên, tài khoản, ban (quyền "Quản lý thành viên")
 
 ### 7.1. Hồ sơ thành viên
-**Thành viên**: bấm **Thêm thành viên**, hoặc bấm biểu tượng bút ở một người để sửa. Tìm được theo tên không dấu, MSSV, email. Các trường gồm họ tên, MSSV, lớp, **email (Gmail)**, SĐT, link Facebook, ban, chức danh, trạng thái hoạt động.
+**Thành viên**: bấm **Thêm thành viên**, hoặc bấm vào một người để sửa. Tìm được theo tên không dấu, MSSV, email. Các trường gồm họ tên, MSSV, lớp, **email (Gmail)**, SĐT, link Facebook, ban, chức danh, trạng thái hoạt động.
 - **Một người có thể thuộc nhiều ban**: trong form sửa, tick các ban, chọn **Ban chính** cho một ban. Ban chính quyết định Ban chủ chốt quản lý ban nào; với thành viên thường, người đó hiện trong việc và bảng đóng góp của **mọi** ban họ thuộc.
 - Đổi **vai trò** và **quyền**: chỉ **Chủ nhiệm**.
 - Bật/tắt hoạt động, xóa, đổi ban của **Ban chủ nhiệm / Ban chủ chốt**: chỉ **Chủ nhiệm**. Với thành viên thường, người có quyền Quản lý thành viên làm được.
 
 ### 7.2. Cấp tài khoản đăng nhập
 - **Cách khuyên dùng — hàng loạt**: ở **Thành viên**, bấm **Tạo N tài khoản** trong khung vàng (chỉ hiện khi còn người chưa có). Mỗi thành viên đang hoạt động, có email, chưa có tài khoản sẽ được tạo tài khoản. **Không gửi mail**; báo thành viên vào web bấm **Tiếp tục với Google** bằng đúng Gmail đó.
-- **Từng người**: **Tài khoản → Tạo tài khoản** → chọn thành viên, nhập email → **Tạo**.
-- Tránh dùng **Gửi lời mời và gán** (gửi mail mời): Supabase chỉ cho gửi khoảng 2 mail/giờ.
+- **Từng người**: **Tài khoản → Tạo tài khoản** → chọn thành viên, nhập email → **Tạo tài khoản**.
+- Email đã có tài khoản từ trước: ở cùng chỗ đó bấm **Cách khác → Gán tài khoản hiện có**.
+- Tránh dùng **Cách khác → Gửi lời mời và gán** (gửi mail mời): Supabase chỉ cho gửi khoảng 2 mail/giờ.
 - Tạo/gắn tài khoản cho người thuộc Ban chủ nhiệm/Ban chủ chốt: chỉ **Chủ nhiệm**.
 
 ### 7.3. Ban
-**Ban**: **Thêm ban**, sửa tên/mô tả/ảnh, **Xóa ban**.
+**Ban**: **Thêm ban**, hoặc chọn một ban để sửa tên, việc chính, "Hợp với bạn nếu…", mô tả, ảnh. Cột **Xem trước** cho thấy ban sẽ hiện ra sao ở trang Giới thiệu (trên máy tính). **Xóa ban** có hộp hỏi lại.
 
 ### 7.4. Import thành viên từ Excel/Google Sheet
 Dùng khi CLB đang quản lý thành viên trên Google Sheet, hoặc đầu năm cần nhập cả danh sách một lần.
@@ -197,7 +201,7 @@ Làm mỗi năm khi chuyển giao. Ban chủ nhiệm và Ban chủ chốt chỉ 
    - **Ban** phụ trách.
    - Ban chủ nhiệm: chọn **đúng một người làm Chủ nhiệm**.
    - Ban chủ chốt: tick **quyền** cho từng người.
-4. **Lưu danh sách** → **Kích hoạt nhiệm kỳ** → xác nhận.
+4. **Lưu danh sách** → **Kích hoạt nhiệm kỳ** → xác nhận. Đang sửa dở mà mở nhiệm kỳ khác thì phần sửa vẫn được giữ, đến khi bạn lưu, bấm **Hủy** hoặc rời trang.
 
 Khi kích hoạt:
 - Người trong danh sách nhận vai trò/quyền mới; người được chọn trở thành **Chủ nhiệm mới**.
@@ -227,6 +231,7 @@ Người có quyền Gửi mail (hoặc Ban chủ nhiệm):
 ### 9.3. Theo dõi
 - Việc quá hạn nằm trên cùng. Mở một việc để thấy từng người nhận với trạng thái **Chờ / Xong / Chưa hoàn thành**, đổi trạng thái hoặc thêm ghi chú.
 - **Sửa việc**: đổi tiêu đề, mô tả, hạn chót, link bài viết. Đổi hạn thì hệ thống nhắc lại theo hạn mới. Người nhận và loại việc không đổi được.
+- Bấm nhầm trạng thái thì bấm **Hoàn tác** ở thông báo vừa hiện.
 - **Nhắc N người**: gửi mail nhắc cho người còn Chờ (bỏ qua người vừa được nhắc trong 10 phút).
 - **Đóng việc** khi hủy/ngừng theo dõi (người còn "Chờ" của việc đã đóng **không** bị tính bỏ lỡ). Muốn ghi nhận ai không làm thì đánh dấu **Chưa hoàn thành** trước khi đóng.
 - **Xóa việc**: có hộp xác nhận.
@@ -240,7 +245,7 @@ Mỗi sáng **8:00** hệ thống gửi **một mail gộp** cho mỗi người:
 
 **Đóng góp**: chọn khoảng ngày (mặc định 90 ngày) → **Xem**.
 - Cột: Được giao, Đúng hạn, Trễ, Bỏ lỡ, Đang chờ, **Tỉ lệ hoàn thành**.
-- Nhãn **Cần nhắc nhở**: có từ 3 việc đã tới hạn và tỉ lệ dưới 50%. Lọc "Chỉ người cần nhắc nhở".
+- Nhãn **Cần nhắc nhở**: có từ 3 việc đã tới hạn và tỉ lệ dưới 50%. Bấm **Cần nhắc nhở** để chỉ xem những người này.
 - Ban chủ chốt chỉ thấy thành viên ban mình.
 - Bảng chỉ để tham khảo, **không tự xử lý ai**. Xử lý thành viên không hoạt động (nhắc nhở, chuyển "ngừng hoạt động") do Ban chủ nhiệm quyết, làm ở mục Thành viên.
 
@@ -256,20 +261,20 @@ Dán link một bài viết để biết thành viên nào **chưa tương tác*
 ### 11.2. Mỗi lần đối chiếu
 1. Dán link bài viết → **Mở bài**. Hoặc bấm **Mở bài** ở một việc đang giao.
 2. Trên Facebook (đã đăng nhập), bấm vào số lượt cảm xúc → **cuộn tới hết danh sách**. Chỉ người đã hiện ra mới được đọc.
-3. Bấm dấu trang **Quét Facebook BIT**. Web mở kết quả với 3 tab:
-   - **Chưa tương tác**: lọc theo ban, bấm **Chép danh sách** để dán vào nhóm chat nhắc mọi người.
+3. Bấm dấu trang **Quét Facebook BIT**. Web mở kết quả trên một trang, lọc được theo ban:
+   - **Chưa tương tác**: bấm **Chép danh sách** để dán vào nhóm chat nhắc mọi người.
+   - **Chưa có link Facebook**: chưa chắc là họ chưa tương tác. Có nút chép riêng để nhắc họ điền link.
    - **Đã tương tác**: thành viên tìm thấy.
    - **Tài khoản lạ**: người ngoài CLB, hoặc thành viên chưa điền link Facebook. **Gắn** với thành viên một lần, lần sau tự nhận ra.
 4. Muốn tính cả bình luận thì quét thêm phần bình luận của bài đó. Các lần quét cùng bài tự gộp trong 12 giờ.
 5. Muốn lưu vào bảng đóng góp: giao trước một việc loại **Tương tác bài viết** hoặc **Thay avatar** (mục 9). Web tự chọn việc trùng link; kiểm tra lại rồi bấm **Đánh dấu xong N người**.
 
 Lưu ý:
-- Người chưa có link Facebook trong hồ sơ có nhãn riêng: chưa chắc là họ chưa tương tác.
 - Web **không tự mở Facebook chạy ngầm** để quét, vì Facebook cấm và có thể khóa tài khoản. Bạn vẫn phải tự cuộn danh sách.
 - Dữ liệu quét chỉ nằm trên trình duyệt của bạn. Chỉ dùng kết quả do **chính bạn vừa quét**.
 - Khi quét bình luận, người được @nhắc tên cũng bị tính.
 - Nhận diện avatar khung là **thử nghiệm**; nếu báo "Không đọc được ảnh" thì tick bằng tay.
-- Gắn nhầm tài khoản: mục **Tài khoản Facebook đã gắn** → **Gỡ**.
+- Gắn nhầm tài khoản: mục **Tài khoản Facebook đã nhớ** → **Gỡ**.
 - Facebook đổi giao diện có thể làm bookmarklet chạy sai; báo người phụ trách kỹ thuật.
 
 ---
@@ -285,7 +290,7 @@ Lưu ý:
 
 ## 13. Sự kiện (quyền "Quản lý sự kiện")
 
-**Sự kiện** → **Thêm sự kiện**: tiêu đề, mô tả, ảnh, thứ tự hiển thị. Sự kiện hiện ở trang **Sự kiện** công khai. **Xóa sự kiện** khi không cần.
+**Sự kiện** → **Thêm sự kiện**: tiêu đề, mô tả, ảnh (JPG, PNG hoặc WebP, tối đa 4 MB). Bấm vào một sự kiện để sửa hoặc xóa. Đổi thứ tự bằng cách kéo, hoặc bấm mũi tên lên/xuống, rồi bấm **Lưu thứ tự**. Sự kiện hiện ở trang **Sự kiện** công khai.
 
 ---
 
@@ -293,8 +298,8 @@ Lưu ý:
 
 1. **Gửi mail** → **Kết nối / làm mới quyền Gmail** (lần đầu). Chọn đúng Gmail đang đăng nhập web, xem lưu ý ở [mục 9.1](#91-chọn-gmail-gửi-nhắc-làm-một-lần).
 2. Kéo thả file danh sách người nhận (Excel/CSV, có cột email) hoặc **Import đơn ứng tuyển** từ một đợt tuyển (cần thêm quyền Tuyển thành viên).
-3. Soạn tiêu đề và nội dung; chèn **biến** (vd tên, vị trí) bằng **Thêm biến**; đính kèm ảnh hoặc file nếu cần (cột `attachment_url` / `drive_id` cho file riêng từng người).
-4. Xem trước → **Gửi hàng loạt**, theo dõi **Tiến độ**.
+3. Soạn tiêu đề và nội dung; chèn **biến** (vd tên, vị trí) bằng **Thêm biến**; đính kèm ảnh (tối đa 2 MB) hoặc file nếu cần (cột `attachment_url` / `drive_id` cho file riêng từng người).
+4. Xem trước → **Gửi hàng loạt**, theo dõi **Tiến độ**. Người bị lỗi nằm trong danh sách **Lỗi**, có nút **Gửi lại** từng người. Nếu lỗi vì mất mạng, xem mục **Đã gửi** trong Gmail trước khi gửi lại, để không gửi trùng.
 
 Giới hạn của Google: Gmail cá nhân khoảng 500 mail/ngày, tài khoản Google Workspace khoảng 2.000 mail/ngày.
 

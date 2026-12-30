@@ -1,6 +1,6 @@
 # Handoff
 
-Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên production (code + DB). Còn lại: người dùng import 3 file thành viên, thử các luồng chưa kiểm chứng, vài quyết định.
+Cập nhật: 2026-12-31. Đợt 0–9 + PR #10 đã lên production. Đợt 10 (giao diện mới, nhánh `feat/ui-redesign`): người dùng đã duyệt, đang đưa vào `main` qua PR. Xem mục cuối.
 
 ## Trạng thái
 - **Web:** https://bit-bav.vercel.app (Vercel project `bit-bav`, tài khoản `bitmis-3939`, Auto-assign tên miền production đã bật).
@@ -125,3 +125,26 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 - **Đổi quyết định cũ:** trang đối chiếu nay CHỌN SẴN người đã tương tác khi đúng bài của việc (trước: không tick sẵn). Vẫn phải bấm "Đánh dấu xong". Việc thay avatar vẫn không chọn sẵn.
 - Để ngỏ: sửa điểm danh từ "Vắng" về "Đã đến" có thể làm ca vượt sức chứa (ghi đúng thực tế nên không chặn); `nodemailer` còn cảnh báo audit, nâng lên là đổi major, phần có lỗi (SMTP) không dùng; chưa có captcha; mức 100 đơn/10 phút/mạng có thể chạm nếu nộp đông bằng wifi trường.
 - Chưa kiểm chứng: Gmail, Facebook, đăng nhập Google thật; giới hạn theo IP trên Supabase cloud; điện thoại thật; CI chạy trên GitHub.
+
+## Tình trạng thật và việc còn lại (2026-12-30, đọc DB thật chỉ đếm số)
+- PR #10 (báo rõ khi đăng nhập sai Gmail) đã lên production.
+- **Đăng nhập Google vào tài khoản tạo sẵn ĐÃ CHẠY THẬT:** 14 tài khoản có danh tính Google gắn sau khi tạo; 17/45 người từng đăng nhập, phần lớn ngày 2026-11-12.
+- 45 thành viên hoạt động, 44 có tài khoản, 26 có link Facebook, 3 chưa có ban. Ban Tổ chức đang 0 người (file `ban-to-chuc-import.xlsx` 52 người có vẻ chưa import; cần người dùng xác nhận).
+- 55 đơn đều còn "Mới nộp", đợt 1 quá hạn 07/11 vẫn "Đang mở"; chưa có nhiệm kỳ nào; chưa có việc nào nên mail nhắc chưa chạy thật (Gmail gửi nhắc đã chọn).
+- Kỹ thuật để sau: 14 lỗi lint cũ rồi bật chặn trong CI; `nodemailer` major; test cho API route; quy định giữ dữ liệu ứng viên.
+
+## Đợt 10: làm lại giao diện toàn web (2026-12-30 → 31) — người dùng ĐÃ DUYỆT, nhánh `feat/ui-redesign` (từ `3d7eede`), đưa vào `main` qua PR
+- **Người dùng chốt:** giữ UI/UX của bản vẽ, **chữ dùng nguyên văn web đang chạy** (chê chữ bản vẽ "quá AI"). Cho phép dùng subagent Opus 5.6 mức high trong phiên này. Bản vẽ: https://claude.ai/artifact/Gi9yTJmmKdLGz8VfcP3Cs9 (riêng tư).
+- **Cách giao (người dùng chốt 2026-12-30):** làm xong thì gửi 2 link để mọi người so: link cũ `https://bit-bav.vercel.app` và link mới là bản xem thử trên Vercel. Mọi người thấy ổn thì **mới** merge vào `main`. Cần: người dùng đăng nhập lại Vercel CLI trên máy (`npx vercel login`, tài khoản `bitmis-3939`, phiên cũ đã mất); gói Hobby chặn người ngoài xem bản xem thử và chỉ cho 1 link chia sẻ mỗi tài khoản.
+- **Hợp đồng và phạm vi từng agent:** `docs/CONTRACT.md` (Đợt 10). Quy tắc giao diện quản trị: `docs/ADMIN-UI.md`. Hợp đồng Đợt 9 chuyển sang `docs/CONTRACT-9.md`.
+- **Lead đã xong phần nền:** màu theo ba mặt logo + phông Phudu (`globals.css`), thanh trên/chân trang/hiệu ứng chuyển trang, bộ `src/components/admin/ui/`, khung quản trị, Tìm nhanh Ctrl+K, trang Tổng quan, ảnh Supabase qua `next/image` (`StoredImage`, hạn mức ảnh của Vercel free nên giữ bản thu nhỏ 31 ngày).
+- **Tiến độ (2026-12-31, sáng):** code đã xong. Reviewer rà toàn bộ (4 lỗi) và tester chạy 14 kịch bản (2 lỗi đáng sửa): đã sửa và thử lại đạt. `tsc` sạch, `npm test` 188/188, pgTAP 1275/1275, `next build` thành công. Bản xem thử đã lên Vercel (link ghi ở dưới). Người dùng xem link mới và duyệt ngày 2026-12-31.
+- **Bản xem thử:** `https://bit-bav-moi.vercel.app` (địa chỉ cố định; mỗi lần `vercel deploy` xong phải chạy `vercel alias set <link vừa tạo> bit-bav-moi.vercel.app`), đưa lên bằng `vercel deploy` (không phải production), chỉ kèm 2 giá trị công khai của Supabase cho riêng lần đó, KHÔNG lưu vào cài đặt dự án. Vì vậy trên bản này không gửi mail, không tạo tài khoản, đơn không hiện ca phỏng vấn; các thao tác khác ghi vào dữ liệu thật. Đang khóa, người dùng tự bấm Share để mở cho người ngoài. Đăng nhập Google ở link này chưa dùng được nếu chưa thêm `https://bit-bav-moi.vercel.app/**` vào Supabase → Auth → URL Configuration → Redirect URLs (thiếu thì đăng nhập xong bị đưa về web cũ, vì Site URL đang là `https://bit-bav-bitmis-3939.vercel.app`); đăng nhập bằng email + mật khẩu thì được.
+- **Góp ý lượt 1 của người dùng (2026-12-31), đã làm:** trang Giới thiệu: khối ban sau trượt lên che khối trước ở MỌI cỡ màn (trước chỉ bật khi màn cao từ 820px nên laptop không thấy), có quãng dừng để đọc, `TeamStack.tsx` đo chiều cao khối. Trang Sự kiện: cuộn tới đâu thì mô tả và ảnh của sự kiện đó tự hiện, bỏ rê chuột.
+- **`.vercelignore` (mới):** `vercel deploy` từ máy KHÔNG theo `.gitignore`, sẽ tải cả `backup/` (dữ liệu thật) lên nếu không có file này. Luôn chạy `vercel deploy --dry` trước.
+- **Người dùng dặn (2026-12-31):** không bao giờ thử gửi mail thật.
+- **Để ngỏ, nhỏ:** bấm menu trong nửa giây hiệu ứng chuyển trang thì cú bấm bị bỏ qua; trang "Không tìm thấy trang" trả mã 200 thay vì 404; đăng xuất ở `/me` để lại một dòng 404 trong console.
+- **Lead sửa thêm:** trang báo link sai `src/app/not-found.tsx` (trước đó là trang tiếng Anh của Next), icon trang `icon.png` 4 KB thay `icon.svg` 218 KB, thông báo nổi không che thanh chọn, hạn việc ở `/me` bỏ phần giây.
+- **Sửa kèm theo rà soát 2026-12-30 (làm trong đợt này, tách commit):** giới hạn ảnh mail và ảnh sự kiện cao hơn mức 4,5 MB của Vercel; gửi mail hàng loạt không cảnh báo khi đóng tab và thử lại cả lỗi 401/403/413; nhánh mời tài khoản có thể xóa nhầm tài khoản có sẵn; nhắc việc gửi trùng; sự kiện mất thứ tự đang kéo; truy vấn ca phỏng vấn quá dài; lỗi đăng nhập tiếng Anh; một migration siết quyền đọc phần phỏng vấn.
+- **Trình tự lên production:** (1) `npx supabase db push --remote` (bản CLI hiện tại mặc định trỏ DB trên máy, THIẾU `--remote` là không tới DB thật); (2) đẩy nhánh, mở PR, chờ CI xanh; (3) tài khoản BIT bấm Merge; (4) Vercel tự đưa lên. Sau đó dọn: xóa địa chỉ `bit-bav-moi.vercel.app` và dòng `https://bit-bav-moi.vercel.app/**` trong Supabase.
+- **Chờ người dùng quyết / tự làm:** bài tuyển đợt 1 ghi email sai đuôi (`.edu.com`, đúng là `.edu.vn`); đơn còn câu tên "Câu hỏi mới"; đợt nháp "test"; import `ban-to-chuc-import.xlsx`; chuyển trạng thái 55 đơn và đóng đợt 1; tạo nhiệm kỳ; thời gian giữ dữ liệu ứng viên.
