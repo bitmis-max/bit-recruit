@@ -1,7 +1,7 @@
 -- pgTAP: đối chiếu tương tác Facebook + avatar khung. Theo docs/CONTRACT.md mục 1 và 4.
 -- Chạy: npx supabase test db   (cần npx supabase db reset để áp migration mới nhất)
 begin;
-select plan(176);
+select plan(177);
 
 -- ---------------------------------------------------------------------------
 -- Helper (mất khi rollback): giả lập user đăng nhập
@@ -249,7 +249,7 @@ select lives_ok(
 reset role;
 
 -- ===========================================================================
--- 4. tasks: quyền ghi theo cột (kind / post_url / frame_id chỉ đặt qua create_task)
+-- 4. tasks: quyền ghi theo cột (kind / frame_id chỉ đặt qua create_task)
 -- ===========================================================================
 select public.tap_as('00000000-0000-0000-0000-0000000000a2'); -- admin A
 select lives_ok(
@@ -258,9 +258,12 @@ select lives_ok(
 select throws_ok(
   $$update public.tasks set kind = 'engagement' where id = '00000000-0000-0000-0000-00000000d001'$$,
   '42501', null, 'admin KHÔNG update được tasks.kind');
-select throws_ok(
+select lives_ok(
   $$update public.tasks set post_url = 'https://www.facebook.com/x/1' where id = '00000000-0000-0000-0000-00000000d001'$$,
-  '42501', null, 'admin KHÔNG update được tasks.post_url');
+  'admin update được tasks.post_url (sửa link bài, Đợt 9)');
+select throws_ok(
+  $$update public.tasks set post_url = 'https://example.com/x' where id = '00000000-0000-0000-0000-00000000d001'$$,
+  '23514', null, 'tasks.post_url vẫn phải là link Facebook');
 select throws_ok(
   $$update public.tasks set frame_id = '00000000-0000-0000-0000-00000000fa01' where id = '00000000-0000-0000-0000-00000000d001'$$,
   '42501', null, 'admin KHÔNG update được tasks.frame_id');
