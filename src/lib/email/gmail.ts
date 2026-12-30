@@ -102,6 +102,7 @@ export async function sendGmail(accessToken: string, mail: GmailMail): Promise<{
     debugLog("Gmail API send failed", { status: response.status, errorText: await response.text() });
     throw new GmailError("Gmail từ chối gửi thư. Hãy kiểm tra quyền Gmail hoặc kết nối lại Google.", response.status);
   }
-  const data = (await response.json()) as { id: string };
-  return { id: data.id };
+  // Gmail đã nhận thư: đọc phản hồi lỗi cũng không được báo thất bại, kẻo người dùng gửi lại lần nữa.
+  const data = (await response.json().catch(() => null)) as { id?: string } | null;
+  return { id: data?.id ?? "" };
 }

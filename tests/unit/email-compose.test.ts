@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkComposeBeforeSend, htmlHasContent } from "../../src/lib/email/template.ts";
+import { checkComposeBeforeSend, htmlHasContent, interpolateSubject, interpolateSvgTemplate, interpolateTemplate } from "../../src/lib/email/template.ts";
 
 test("htmlHasContent: bỏ thẻ rỗng và &nbsp;", () => {
   assert.equal(htmlHasContent("<p>&nbsp;</p><br>"), false);
@@ -25,4 +25,14 @@ test("buildImageAttachment: luôn có contentType image/*", () => {
   assert.equal(buildImageAttachment({ ...base, name: "noext", source: "AAAA" }).contentType, "image/png");
   assert.equal(buildImageAttachment({ ...base, mimeType: "image/gif" }).contentType, "image/gif");
   assert.equal(buildImageAttachment({ name: "x.svg", mimeType: "", source: "", isSvg: true, svgText: "<svg/>" }).contentType, "image/svg+xml");
+});
+
+test("biến trong thư: tên cột có dấu, khoảng trắng, khác hoa/thường; thiếu cột thì để trống", () => {
+  const record = { "Họ tên": "Trần O'Bình & Bạn", " Lớp ": "K28", name: "An" };
+  assert.equal(interpolateTemplate("<p>Chào {{Họ tên}}, lớp {{ lớp }}</p>", record), "<p>Chào Trần O&#039;Bình &amp; Bạn, lớp K28</p>");
+  assert.equal(interpolateTemplate("{{Họ&nbsp;tên}}|{{Name}}|{{không có}}", record), "Trần O&#039;Bình &amp; Bạn|An|");
+  assert.equal(interpolateTemplate("{{Họ tên}}".normalize("NFD"), record), "Trần O&#039;Bình &amp; Bạn");
+  assert.equal(interpolateSubject("Mời {{Họ tên}}", record), "Mời Trần O'Bình & Bạn");
+  assert.equal(interpolateSubject("{{a}}", { a: "dòng 1\r\nBcc: x@y.vn" }), "dòng 1 Bcc: x@y.vn");
+  assert.equal(interpolateSvgTemplate("<style>a{fill:red}</style><text>{Họ tên}</text>", { "Họ tên": "<Bo>" }), "<style>a{fill:red}</style><text>&lt;Bo&gt;</text>");
 });

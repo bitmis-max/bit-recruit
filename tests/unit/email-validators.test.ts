@@ -44,7 +44,8 @@ test("checkEmailLimits: tiêu đề, nội dung, ảnh", () => {
   assert.match(checkEmailLimits({ ...ok, html: "a".repeat(500 * 1024 + 1) }) ?? "", /Nội dung/);
   const image = { filename: "a.png", content: "AAAA", contentType: "image/png" };
   assert.equal(checkEmailLimits({ ...ok, imageAttachment: image }), null);
-  assert.match(checkEmailLimits({ ...ok, imageAttachment: { ...image, content: "a".repeat(7 * 1024 * 1024 + 1) } }) ?? "", /7 MB/);
+  assert.equal(checkEmailLimits({ ...ok, imageAttachment: { ...image, content: "a".repeat(3 * 1024 * 1024) } }), null);
+  assert.equal(checkEmailLimits({ ...ok, imageAttachment: { ...image, content: "a".repeat(3 * 1024 * 1024 + 1) } }), "Ảnh đính kèm quá lớn (tối đa 2 MB).");
   assert.match(checkEmailLimits({ ...ok, imageAttachment: { ...image, filename: "a".repeat(201) } }) ?? "", /Tên tệp/);
   assert.match(checkEmailLimits({ ...ok, imageAttachment: { ...image, contentType: "application/pdf" } }) ?? "", /ảnh/);
   assert.match(checkEmailLimits({ ...ok, imageAttachment: { ...image, contentType: undefined } }) ?? "", /ảnh/);

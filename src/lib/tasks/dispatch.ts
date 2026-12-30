@@ -98,9 +98,14 @@ function safeMessage(error: unknown): string {
   return error instanceof Error ? error.name : "lỗi không rõ";
 }
 
+// Chỉ 4xx mới chắc chắn là Gmail không gửi. Mất kết nối giữa chừng, hết giờ hoặc 5xx thì thư có thể đã đi.
+function surelyNotSent(error: unknown): boolean {
+  return error instanceof GmailError && error.status < 500;
+}
+
 /**
- * "Giữ chỗ" các dòng bằng update có điều kiện (mốc đang null) để hai lượt chạy song song không gửi trùng.
- * force = true (nhắc ngay): bỏ điều kiện null và ghi đè mốc.
+ * "Giữ chỗ" các dòng bằng update có điều kiện: mốc trong DB vẫn đúng như lúc đọc. Hai lượt chạy cùng lúc
+ * (hai người bấm nhắc, hoặc bấm trùng lúc cron chạy) thì chỉ một lượt giữ được, nên không gửi trùng.
  * Trả về các dòng giữ được; nếu lỗi DB thì ném, `claimed` vẫn chứa các dòng đã giữ để hoàn lại.
  */
 async function claimRows(
@@ -108,14 +113,13 @@ async function claimRows(
   rows: ReminderRow[],
   column: Column,
   stamp: string,
-  force: boolean,
   claimed: ReminderRow[],
 ): Promise<void> {
   for (const row of rows) {
-    let query = admin.from("task_assignees").update({ [column]: stamp })
+    const mark = originalMark(row, column);
+    const query = admin.from("task_assignees").update({ [column]: stamp })
       .eq("task_id", row.taskId).eq("member_id", row.memberId);
-    if (!force) query = query.is(column, null);
-    const { data, error } = await query.select("task_id");
+    const { data, error } = await (mark === null ? query.is(column, null) : query.eq(column, mark)).select("task_id");
     if (error) throw new Error("Không giữ được mốc nhắc việc.");
     if (data?.length) claimed.push(row);
   }
@@ -131,14 +135,15 @@ async function releaseRows(admin: SupabaseClient, rows: ReminderRow[], column: C
 }
 
 /**
- * Với mỗi người: giữ chỗ các dòng, gửi một mail gộp các dòng giữ được, gửi lỗi thì hoàn lại mốc.
+ * Với mỗi người: giữ chỗ các dòng, gửi một mail gộp các dòng giữ được. Chắc chắn chưa gửi thì hoàn lại mốc;
+ * không rõ đã gửi hay chưa thì giữ mốc (thà thiếu một lượt nhắc còn hơn gửi trùng, vẫn bấm "Nhắc" lại được sau 10 phút).
  * Một người lỗi không làm hỏng cả lượt; lỗi giữ chỗ hay gửi đều tính vào `failed`.
  * `deadlineMs` (epoch ms): quá hạn thì dừng TRƯỚC khi giữ chỗ người kế tiếp; số người còn lại tính vào `deferred` (lượt sau làm tiếp).
  * shortcut: gửi tuần tự, đủ cho CLB cỡ vài chục người; nâng cấp bằng gửi song song có giới hạn nếu timeout.
  */
 export async function sendReminderMails(
   admin: SupabaseClient,
-  ctx: { sender: ClubSender; clubName: string; baseUrl: string; force?: boolean; deadlineMs?: number },
+  ctx: { sender: ClubSender; clubName: string; baseUrl: string; deadlineMs?: number },
   before: ReminderRow[],
   overdue: ReminderRow[],
 ): Promise<{ sent: number; failed: number; deferred: number }> {
@@ -154,7 +159,6 @@ export async function sendReminderMails(
   for (const row of before) slot(row).before.push(row);
   for (const row of overdue) slot(row).overdue.push(row);
 
-  const force = ctx.force === true;
   let sent = 0;
   let failed = 0;
   let deferred = 0;
@@ -168,8 +172,8 @@ export async function sendReminderMails(
       await releaseRows(admin, claimedOverdue, "reminded_overdue_at", stamp);
     };
     try {
-      await claimRows(admin, person.before, "reminded_before_at", stamp, force, claimedBefore);
-      await claimRows(admin, person.overdue, "reminded_overdue_at", stamp, force, claimedOverdue);
+      await claimRows(admin, person.before, "reminded_before_at", stamp, claimedBefore);
+      await claimRows(admin, person.overdue, "reminded_overdue_at", stamp, claimedOverdue);
     } catch (error) {
       failed += 1;
       console.error(`[tasks/dispatch] Lỗi giữ mốc nhắc việc (member ${memberId}): ${safeMessage(error)}`);
@@ -186,7 +190,7 @@ export async function sendReminderMails(
       failed += 1;
       const taskIds = [...claimedBefore, ...claimedOverdue].map((row) => row.taskId).join(",");
       console.error(`[tasks/dispatch] Gửi nhắc việc lỗi (member ${memberId}, task ${taskIds}): ${safeMessage(error)}`);
-      await release();
+      if (surelyNotSent(error)) await release();
     }
   }
   return { sent, failed, deferred };

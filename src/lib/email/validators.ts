@@ -2,10 +2,12 @@ export function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
-// Giới hạn của /api/send-email (đếm ký tự; base64 ≈ 1 ký tự/byte).
+// Giới hạn của /api/send-email, đếm theo ký tự của chuỗi gửi lên.
+// Ảnh gửi dạng base64 nên dài hơn tệp gốc 4/3 lần: tệp 2 MB (mức báo cho người dùng) thành khoảng 2,7 MB.
+// Tổng yêu cầu phải dưới 4,5 MB vì Vercel chặn yêu cầu lớn hơn.
 export const MAX_SUBJECT_LENGTH = 300;
 export const MAX_HTML_LENGTH = 500 * 1024;
-export const MAX_IMAGE_CONTENT_LENGTH = 7 * 1024 * 1024;
+export const MAX_IMAGE_CONTENT_LENGTH = 3 * 1024 * 1024;
 export const MAX_FILENAME_LENGTH = 200;
 
 /** Đúng MỘT địa chỉ email; không chứa `,;<>"` hay khoảng trắng. Trả về địa chỉ đã cắt khoảng trắng, hoặc null nếu sai. */
@@ -46,7 +48,7 @@ export function checkEmailLimits(input: { subject: string; html: string; imageAt
   const image = input.imageAttachment;
   if (image) {
     if (typeof image.content !== "string" || typeof image.filename !== "string") return "Ảnh đính kèm không hợp lệ.";
-    if (image.content.length > MAX_IMAGE_CONTENT_LENGTH) return "Ảnh đính kèm quá lớn (tối đa 7 MB).";
+    if (image.content.length > MAX_IMAGE_CONTENT_LENGTH) return "Ảnh đính kèm quá lớn (tối đa 2 MB).";
     if (image.filename.length > MAX_FILENAME_LENGTH) return `Tên tệp đính kèm không được vượt quá ${MAX_FILENAME_LENGTH} ký tự.`;
     if (typeof image.contentType !== "string" || !image.contentType.startsWith("image/")) return "Tệp đính kèm phải là ảnh.";
   }

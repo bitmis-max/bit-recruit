@@ -20,6 +20,10 @@ export function friendlyError(error: unknown, fallback: string): string {
   if (code === "23514" || /check constraint/i.test(message)) return "Dữ liệu không hợp lệ.";
   if (code === "42501" || /row-level security|permission denied/i.test(message)) return "Bạn không có quyền thực hiện thao tác này.";
   if (/invalid login credentials/i.test(message)) return "Email hoặc mật khẩu không đúng.";
+  if (/email not confirmed/i.test(message)) return "Email này chưa được xác nhận.";
+  if (/user is banned/i.test(message)) return "Tài khoản này đang bị khóa.";
+  if (/already (been )?registered/i.test(message)) return "Email này đã có tài khoản.";
+  if (/rate limit|for security purposes/i.test(message)) return "Thao tác quá nhiều lần. Hãy đợi ít phút rồi thử lại.";
   if (/failed to fetch|networkerror|network request failed|load failed/i.test(message)) return "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.";
   if (/jwt expired|refresh token/i.test(message)) return "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.";
   return fallback;
