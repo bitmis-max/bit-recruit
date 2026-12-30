@@ -1,15 +1,15 @@
 begin;
 select plan(8);
 
--- anon may only execute the two public applicant functions.
+-- anon may only execute submit_application.
 select is(
   (select array_agg(p.proname::text order by p.proname)
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and p.prokind = 'f'
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
      and has_function_privilege('anon', p.oid, 'execute')),
-  array['get_application_by_token', 'submit_application'],
-  'anon chỉ gọi được submit_application và get_application_by_token'
+  array['submit_application'],
+  'anon chỉ gọi được submit_application'
 );
 
 -- No trigger function is callable by anon or authenticated.
