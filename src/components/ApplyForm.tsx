@@ -1,15 +1,16 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { z } from "zod";
 import { getSupabaseClient } from "../lib/supabase/client";
 import type { FormQuestion } from "../lib/recruitment/types";
 import { friendlyError } from "../lib/ui/friendly-error";
 import { formatInterviewRange } from "../lib/recruitment/interview-time";
+import type { PublicSession } from "../lib/recruitment/pipeline";
 import { OTHER_OPTION } from "./admin/recruitment/otherOption";
 
-type InterviewSession = { id: string; start_time: string; end_time: string };
-type Props = { position: { id: string; name: string }; questions: FormQuestion[]; interviewSessions: InterviewSession[] };
+type Props = { position: { id: string; name: string }; questions: FormQuestion[]; interviewSessions: PublicSession[] };
 type AnswerValue = string | string[];
 const interviewAvailabilityQuestion = "Thời gian có thể tham gia phỏng vấn";
 const normalizeQuestionText = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
@@ -31,6 +32,8 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const router = useRouter();
 
   const schema = useMemo(() => {
     const answerShape: Record<string, z.ZodType> = {};
@@ -91,6 +94,15 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
     setFieldErrors((current) => ({ ...current, [id]: "" }));
   };
 
+  // Đơn dài: đưa người nộp tới câu lỗi đầu tiên, không để họ tự cuộn tìm.
+  function showErrors(errors: Record<string, string>) {
+    setFieldErrors((current) => ({ ...current, ...errors }));
+    const first = activeQuestions.find((question) => errors[question.id]);
+    const block = first && formRef.current?.querySelector<HTMLElement>(`[data-question="${first.id}"]`);
+    block?.scrollIntoView({ block: "center" });
+    block?.querySelector<HTMLElement>("input,textarea")?.focus({ preventScroll: true });
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setLoading(true);
@@ -104,7 +116,7 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
         const key = String(issue.path[1] ?? issue.path[0]);
         errors[key] ??= issue.message;
       }
-      setFieldErrors(errors);
+      showErrors(errors);
       setLoading(false);
       return;
     }
@@ -116,7 +128,7 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
       return selected && !otherAnswers[question.id]?.trim();
     });
     if (missingOther) {
-      setFieldErrors((current) => ({ ...current, [missingOther.id]: "Vui lòng nhập câu trả lời cho mục khác" }));
+      showErrors({ [missingOther.id]: "Vui lòng nhập câu trả lời cho mục khác" });
       setLoading(false);
       return;
     }
@@ -148,7 +160,14 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
       p_answers,
     });
 
-    if (error) {
+    const sessionQuestion = activeQuestions.find((question) => isInterviewAvailabilityQuestion(question.question_text));
+    if (error && sessionQuestion && /^Ca phỏng vấn/.test(error.message)) {
+      // Ca vừa đầy hoặc vừa qua: lấy lại danh sách ca, giữ nguyên phần đã điền.
+      updateAnswer(sessionQuestion.id, "");
+      showErrors({ [sessionQuestion.id]: error.message });
+      setSubmitError(`${error.message} Phần bạn đã điền vẫn được giữ.`);
+      router.refresh();
+    } else if (error) {
       setSubmitError(error.code === "23505" || /duplicate key/i.test(error.message)
         ? "Địa chỉ email này đã nộp đơn cho vị trí này."
         : `Chưa gửi được đơn: ${friendlyError(error, "Có lỗi xảy ra. Vui lòng thử lại sau ít phút.")}`);
@@ -160,24 +179,26 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
     setLoading(false);
   }
 
+  const chosenId = activeQuestions.filter((question) => isInterviewAvailabilityQuestion(question.question_text)).map((question) => answers[question.id])[0];
+  const chosen = interviewSessions.find((session) => session.id === chosenId);
   const inputClass = "recruitment-input mt-2 w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-3 text-zinc-900 outline-none transition placeholder:text-zinc-400";
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="recruitment-form space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="recruitment-form space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
       <section className="space-y-6">
         {questions.some((question) => isInterviewAvailabilityQuestion(question.question_text)) && interviewSessions.length === 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Hiện chưa có ca phỏng vấn để chọn. Ban tuyển sẽ liên hệ lịch với bạn sau.</p>}
         {activeQuestions.map((question) => (
-          <div key={question.id}>
+          <div key={question.id} data-question={question.id}>
             <label htmlFor={`q-${question.id}`} className="text-sm font-medium leading-6">
               {question.question_text}{question.is_required && <span className="ml-1 text-red-600">*</span>}
             </label>
             {isInterviewAvailabilityQuestion(question.question_text) ? (
               <fieldset className="mt-3 space-y-2">
                 <legend className="sr-only">Chọn ca phỏng vấn</legend>
-                {Array.from(new Map(interviewSessions.map((session) => [`${session.start_time}|${session.end_time}`, session])).values()).map((session) => (
+                {interviewSessions.map((session) => (
                   <label key={session.id} htmlFor={`q-${question.id}-${session.id}`} className="recruitment-option flex cursor-pointer items-center gap-3 rounded-lg border border-zinc-200 px-3 py-3 transition">
                     <input id={`q-${question.id}-${session.id}`} type="radio" name={`q-${question.id}`} value={session.id} checked={answers[question.id] === session.id} onChange={() => updateAnswer(question.id, session.id)} className="size-4 accent-sky-700" />
-                    <span className="text-sm font-medium text-zinc-800">{formatInterviewRange(session.start_time, session.end_time)}</span>
+                    <span className="min-w-0 text-sm font-medium text-zinc-800">{formatInterviewRange(session.start_time, session.end_time)}{session.location && <span className="mt-0.5 block font-normal break-words text-zinc-600">{session.location}</span>}</span>
                   </label>
                 ))}
               </fieldset>
@@ -223,7 +244,8 @@ export default function ApplyForm({ position, questions, interviewSessions }: Pr
       {token && (
         <div role="status" className="recruitment-success rounded-xl border p-5">
           <h2 className="font-semibold">Cảm ơn bạn đã điền đơn đăng ký {position.name}</h2>
-          <p className="mt-1 text-sm">Kết quả sẽ được gửi qua mail trong thời gian sớm nhất.</p>
+          {chosen && <p className="mt-1 text-sm">Ca phỏng vấn của bạn: {formatInterviewRange(chosen.start_time, chosen.end_time)}{chosen.location ? `, ${chosen.location}` : ""}.</p>}
+          <p className="mt-1 text-sm">Ban tuyển sẽ liên hệ với bạn qua email hoặc số điện thoại trong đơn.</p>
         </div>
       )}
       <button type="submit" disabled={loading || !!token} className="recruitment-submit inline-flex min-h-12 items-center justify-center rounded-lg px-6 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60">

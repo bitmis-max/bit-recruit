@@ -10,6 +10,7 @@ import { useReloadOnAdminChange } from "../adminClient";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { Field, inputClass } from "../ui/Field";
+import { FilterTabs } from "../ui/FilterTabs";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
@@ -115,21 +116,24 @@ export function ContributionBoard() {
 
     {canWrite && <>
       <form onSubmit={apply} className="mb-5">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Từ ngày" className="min-w-40"><input type="date" required suppressHydrationWarning value={inputs.from} max={inputs.to || undefined} onChange={(event) => setInputs({ ...inputs, from: event.target.value })} className={inputClass} /></Field>
-          <Field label="Đến ngày" className="min-w-40"><input type="date" required suppressHydrationWarning value={inputs.to} min={inputs.from || undefined} onChange={(event) => setInputs({ ...inputs, to: event.target.value })} className={inputClass} /></Field>
+        <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+          <Field label="Từ ngày" className="min-w-0 sm:min-w-40"><input type="date" required suppressHydrationWarning value={inputs.from} max={inputs.to || undefined} onChange={(event) => setInputs({ ...inputs, from: event.target.value })} className={inputClass} /></Field>
+          <Field label="Đến ngày" className="min-w-0 sm:min-w-40"><input type="date" required suppressHydrationWarning value={inputs.to} min={inputs.from || undefined} onChange={(event) => setInputs({ ...inputs, to: event.target.value })} className={inputClass} /></Field>
           <Button type="submit" variant="primary" disabled={!loaded}>{loaded ? "Xem" : "Đang tải…"}</Button>
-          <Button onClick={() => { const next = defaultRange(); setInputs(next); setApplied(next); setError(""); }}>90 ngày gần nhất</Button>
+          <Button variant="ghost" onClick={() => { const next = defaultRange(); setInputs(next); setApplied(next); setError(""); }}>90 ngày gần nhất</Button>
         </div>
         <p className="mt-2 text-xs text-zinc-500">Chỉ tính các việc có hạn chót trong khoảng ngày này.</p>
       </form>
 
-      <Panel padded={false} title={`Thành viên (${shown.length}${shown.length !== rows.length ? `/${rows.length}` : ""})`} actions={<>
-        <label className="flex items-center gap-2 text-sm text-zinc-700"><input type="checkbox" checked={onlyFlagged} onChange={(event) => setOnlyFlagged(event.target.checked)} /> Chỉ người cần nhắc nhở</label>
-        <select aria-label="Sắp xếp" value={sort} onChange={(event) => setSort(event.target.value as SortMode)} className={`${inputClass} w-auto!`}><option value="rate-asc">Tỉ lệ thấp nhất trước</option><option value="rate-desc">Tỉ lệ cao nhất trước</option><option value="name">Theo tên</option></select>
-        <Button variant="ghost" size="sm" icon="refresh" onClick={() => setReloadKey((value) => value + 1)}>Làm mới</Button>
-      </>}>
-        {flaggedCount > 0 && <p className="border-b border-zinc-100 px-4 py-2.5 text-xs text-zinc-600 sm:px-5">{flaggedCount} người cần nhắc nhở. Sau khi trao đổi, Ban chủ chốt có thể đặt ngừng hoạt động ở mục <Link href="/manage-clubs/members" className="font-medium text-emerald-800 underline">Quản lý thành viên</Link>.</p>}
+      <Panel padded={false} className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-zinc-100 pr-2">
+          <FilterTabs label="Lọc thành viên" value={onlyFlagged ? "flagged" : "all"} onChange={(value) => setOnlyFlagged(value === "flagged")} options={[{ value: "all", label: "Tất cả", count: loaded ? rows.length : undefined }, { value: "flagged", label: "Cần nhắc nhở", count: loaded ? flaggedCount : undefined }]} />
+          <div className="ml-auto flex items-center gap-2 py-2 pl-2">
+            <select aria-label="Sắp xếp" value={sort} onChange={(event) => setSort(event.target.value as SortMode)} className={`${inputClass} w-auto!`}><option value="rate-asc">Tỉ lệ thấp nhất trước</option><option value="rate-desc">Tỉ lệ cao nhất trước</option><option value="name">Theo tên</option></select>
+            <Button variant="ghost" size="sm" icon="refresh" aria-label="Tải lại bảng đóng góp" title="Tải lại" onClick={() => setReloadKey((value) => value + 1)} />
+          </div>
+        </div>
+        {onlyFlagged && flaggedCount > 0 && <p className="border-b border-zinc-100 px-4 py-2.5 text-xs text-zinc-600 sm:px-5">Sau khi trao đổi, Ban chủ chốt có thể đặt ngừng hoạt động ở mục <Link href="/manage-clubs/members" className="font-medium text-emerald-800 underline">Quản lý thành viên</Link>.</p>}
         {!loaded ? <div role="status" aria-label="Đang tải bảng đóng góp" className="space-y-2 p-4 sm:p-5">{[0, 1, 2, 3].map((item) => <div key={item} className="h-10 animate-pulse rounded-lg bg-zinc-100" />)}</div>
           : !rows.length ? <EmptyState title="Chưa có dữ liệu" description="CLB chưa có thành viên hoặc chưa có việc nào trong khoảng này." />
           : !shown.length ? <EmptyState title="Không có ai cần nhắc nhở trong khoảng này" />
@@ -141,7 +145,7 @@ export function ContributionBoard() {
                 <th scope="col" className="px-4 py-2 text-left font-medium sm:px-5">Tỉ lệ hoàn thành</th>
               </tr></thead>
               <tbody className="divide-y divide-zinc-100">{shown.map((row) => <tr key={row.member_id} className="hover:bg-zinc-50/60">
-                <th scope="row" className="sticky left-0 max-w-[220px] bg-white px-4 py-2.5 text-left font-normal sm:px-5">
+                <th scope="row" className="sticky left-0 min-w-36 max-w-[220px] bg-white px-4 py-2.5 text-left font-normal sm:px-5">
                   <p className="break-words font-medium">{row.full_name}{!row.is_active && <span className="ml-2 text-xs font-normal text-zinc-500">Ngừng hoạt động</span>}{row.flagged && <span className="ml-2 inline-block rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">Cần nhắc nhở</span>}</p>
                   <p className="mt-0.5 break-words text-xs text-zinc-500">{[(row.team_ids ?? []).map((id) => loaded.teams.get(id)).filter(Boolean).join(", "), roleLabel(row.role)].filter(Boolean).join(" · ")}</p>
                 </th>

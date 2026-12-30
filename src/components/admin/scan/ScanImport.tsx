@@ -1,47 +1,68 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { friendlyError } from "../../../lib/ui/friendly-error";
 import { facebookProfileKey } from "../../../lib/facebook/profile-key";
 import { FRAME_MATCH_THRESHOLD, ringCoverage, ringSignature, signatureDistance } from "../../../lib/facebook/frame-signature";
-import { buildBookmarklet, parseScanPayload } from "../../../lib/facebook/bookmarklet";
+import { parseScanPayload, type ScanItem, type ScanPayload } from "../../../lib/facebook/bookmarklet";
+import { postIdentity, samePost } from "../../../lib/facebook/post-match";
+import { maybeSamePost, mergeScans, sameScanPost, suggestMembers } from "../../../lib/facebook/scan-match";
+import { dateTime } from "../../../lib/tasks/board";
+import { normalizeSearchText } from "../../../lib/recruitment/search";
 import { frameImageUrl } from "../../frames/frameUrl";
 import { useCurrentAdminClub } from "../AdminClubContext";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Field, inputClass } from "../ui/Field";
+import { FilterTabs } from "../ui/FilterTabs";
 import { Icon } from "../ui/Icon";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
+import { Toast } from "../ui/Toast";
 import { useReloadOnAdminChange } from "../adminClient";
-import { samePost } from "./postMatch";
+import { BookmarkletGuide } from "./BookmarkletGuide";
 
-type ScanData = NonNullable<ReturnType<typeof parseScanPayload>>;
-type ScanItem = ScanData["items"][number];
-type Phase = { kind: "reading" } | { kind: "empty" } | { kind: "invalid" } | { kind: "data"; scan: ScanData };
-type Member = { id: string; full_name: string; facebook_url: string | null; is_active: boolean };
+/** Kết quả đã gộp của một bài; `parts` là số lần quét; `manual` là đã gộp tay hai lần quét không rõ cùng bài. */
+type StoredScan = { scan: ScanPayload; parts: number; manual?: boolean };
+type Member = { id: string; full_name: string; facebook_url: string | null; is_active: boolean; team_id: string | null; club_member_teams: { team_id: string }[] | null };
 type Alias = { fb_key: string; member_id: string };
 type AssigneeStatus = "pending" | "done" | "missed";
 type ScanTask = { id: string; title: string; kind: "engagement" | "avatar"; post_url: string | null; frame_id: string | null; due_at: string; task_assignees: { member_id: string; status: AssigneeStatus }[] };
-type ClubData = { key: string; members: Member[]; aliases: Alias[]; tasks: ScanTask[]; error: string };
+type ClubData = { key: string; members: Member[]; aliases: Alias[]; tasks: ScanTask[]; teams: { id: string; name: string }[]; error: string };
 type FrameSig = { frameId: string; status: "ok" | "thin" | "failed"; sig: number[]; coverage: number[] };
 type Verdict = "changed" | "not_changed" | "unreadable" | "na";
+type Tab = "missing" | "seen" | "strangers";
 
 const kindLabel = { engagement: "Tương tác bài viết", avatar: "Thay avatar" } as const;
-const assigneeLabel: Record<AssigneeStatus, string> = { pending: "Chờ", done: "Đã xong trước đó", missed: "Đã đánh dấu chưa hoàn thành" };
 const verdictLabel: Record<Verdict, string> = { changed: "Có vẻ đã thay khung", not_changed: "Chưa thấy khung", unreadable: "Không đọc được ảnh", na: "" };
-const verdictClass: Record<Verdict, string> = { changed: "bg-emerald-50 text-emerald-800", not_changed: "bg-amber-50 text-amber-800", unreadable: "bg-zinc-100 text-zinc-600", na: "" };
+const verdictTone = { changed: "success", not_changed: "warning", unreadable: "neutral", na: "neutral" } as const;
 const PAGE = 30;
-const STORAGE_KEY = "bit-scan-payload";
+const STORAGE_KEY = "bit-scan";
+const KEEP_MS = 12 * 60 * 60 * 1000;
 const FRAME_MEASURE_SIZE = 192;
 const MIN_USABLE_CELLS = 4;
 const MIN_COVERAGE = 0.6;
 const noopSubscribe = () => () => {};
 
-function readStoredPayload() {
-  try { return window.sessionStorage.getItem(STORAGE_KEY) ?? ""; } catch { return ""; }
+// Mỗi lần bấm dấu trang mở một tab mới, nên phải để ở localStorage mới gộp được cảm xúc với bình luận.
+// Chỉ nằm trên máy này, tự hết hạn sau 12 giờ.
+function readStored(): StoredScan | null {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as { savedAt?: unknown; parts?: unknown; manual?: unknown; scan?: unknown } | null;
+    if (!raw) return null;
+    const scan = typeof raw.savedAt === "number" && Date.now() - raw.savedAt < KEEP_MS ? parseScanPayload(JSON.stringify(raw.scan)) : null;
+    if (!scan) { window.localStorage.removeItem(STORAGE_KEY); return null; }
+    return { scan, parts: typeof raw.parts === "number" ? raw.parts : 1, manual: raw.manual === true };
+  } catch { return null; }
+}
+function writeStored(value: StoredScan | null) {
+  try {
+    if (value) window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ savedAt: Date.now(), parts: value.parts, manual: value.manual, scan: { v: 1, ...value.scan } }));
+    else window.localStorage.removeItem(STORAGE_KEY);
+  } catch { /* đầy bộ nhớ thì chỉ mất phần gộp giữa các tab */ }
 }
 
 async function readFrameSignature(imagePath: string): Promise<Omit<FrameSig, "frameId">> {
@@ -69,49 +90,38 @@ async function readFrameSignature(imagePath: string): Promise<Omit<FrameSig, "fr
   }
 }
 
-function BookmarkletGuide({ primary = true }: { primary?: boolean }) {
-  const linkRef = useRef<HTMLAnchorElement>(null);
-  const codeRef = useRef<HTMLTextAreaElement>(null);
-  const [copied, setCopied] = useState(false);
-  const [copyError, setCopyError] = useState("");
+/** Bước quét: dán link hoặc chọn việc, mở bài, cuộn hết danh sách, bấm dấu trang. */
+function StartPanel({ tasks }: { tasks: ScanTask[] }) {
+  const [link, setLink] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const withPost = tasks.filter((task) => task.kind === "engagement" && task.post_url?.startsWith("https://"));
 
-  useEffect(() => {
-    // React chặn href "javascript:" trong JSX nên đặt bằng DOM sau khi mount.
-    const bookmarklet = buildBookmarklet(window.location.origin);
-    linkRef.current?.setAttribute("href", bookmarklet);
-    if (codeRef.current) codeRef.current.value = bookmarklet;
-  }, []);
-
-  async function copy() {
-    setCopyError("");
-    try {
-      await navigator.clipboard.writeText(buildBookmarklet(window.location.origin));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopyError("Không sao chép được tự động. Hãy mở ô “Xem mã” bên dưới, chọn hết và sao chép.");
-    }
+  function openPost(event: FormEvent) {
+    event.preventDefault();
+    const url = /^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`;
+    if (!postIdentity(url)) { setLinkError("Đây không phải link Facebook. Link có dạng https://www.facebook.com/…"); return; }
+    setLinkError("");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   const steps = [
-    "Chọn đúng CLB ở thanh bên trước khi quét. Kết quả sẽ được đối chiếu với thành viên của CLB đang chọn.",
-    "Hiện thanh dấu trang của trình duyệt (Ctrl + Shift + B trên Chrome hoặc Edge), rồi kéo nút “Quét Facebook BIT” bên dưới lên thanh đó. Nếu không kéo được, bấm “Sao chép mã”, tạo dấu trang mới và dán mã vào ô địa chỉ (URL).",
-    "Trên chính trình duyệt đó, đăng nhập Facebook và mở bài viết của CLB.",
-    "Bấm vào số lượt cảm xúc để mở hộp “Tất cả cảm xúc”, hoặc mở phần bình luận.",
-    "Cuộn hết danh sách trong hộp cho đến khi không còn thêm người. Bookmarklet chỉ đọc những người đang hiện trong trang.",
-    "Bấm dấu trang vừa tạo. Một tab mới của trang này sẽ mở với kết quả để đối chiếu.",
+    <form key="open" noValidate onSubmit={openPost} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <Field label="Dán link bài viết" error={linkError || undefined} className="min-w-0 flex-1"><input type="url" inputMode="url" value={link} onChange={(event) => { setLink(event.target.value); setLinkError(""); }} className={inputClass} placeholder="https://www.facebook.com/…" /></Field>
+      <Button type="submit" variant="primary" icon="external" disabled={!link.trim()}>Mở bài</Button>
+    </form>,
+    "Trên Facebook, bấm vào số lượt cảm xúc rồi cuộn tới hết danh sách. Chỉ người đã hiện ra mới được đọc.",
+    <>Bấm dấu trang <strong className="font-semibold">Quét Facebook BIT</strong>. Trang này mở lại và cho biết ai chưa tương tác. Muốn tính cả bình luận thì quét thêm phần bình luận, kết quả tự gộp.</>,
   ];
-
-  return <div>
-    <ol className="space-y-3 text-sm text-zinc-700">{steps.map((step, index) => <li key={step} className="flex gap-3"><span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-700">{index + 1}</span><span className="min-w-0">{step}</span></li>)}</ol>
-    <div className="mt-5 flex flex-wrap items-center gap-3">
-      <a ref={linkRef} draggable onClick={(event) => event.preventDefault()} aria-label="Quét Facebook BIT: kéo nút này lên thanh dấu trang, không bấm tại đây" title="Kéo nút này lên thanh dấu trang" className={`inline-flex h-9 cursor-grab items-center gap-1.5 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${primary ? "bg-emerald-700 text-white hover:bg-emerald-800" : "border border-zinc-300 bg-white text-zinc-800 hover:bg-zinc-50"}`}><Icon name="grip" />Quét Facebook BIT</a>
-      <Button variant="secondary" icon={copied ? "check" : undefined} onClick={() => void copy()}>{copied ? "Đã sao chép" : "Sao chép mã"}</Button>
-    </div>
-    {copyError && <Notice tone="error" className="mt-3 mb-0!">{copyError}</Notice>}
-    <details className="mt-3 text-sm"><summary className="cursor-pointer rounded font-medium text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">Xem mã</summary><textarea ref={codeRef} readOnly rows={4} aria-label="Mã bookmarklet" onFocus={(event) => event.currentTarget.select()} className={`${inputClass} mt-2 break-all bg-zinc-50 font-mono text-xs`} /></details>
-    <p className="mt-4 text-xs text-zinc-500">Dữ liệu nằm trong phần sau dấu # của địa chỉ nên không gửi lên máy chủ nào; việc so khớp chạy ngay trên trình duyệt của bạn. Chỉ nút bấm này đọc trang Facebook, trên máy của bạn.</p>
-  </div>;
+  return <Panel title="Quét một bài viết">
+    <ol className="space-y-4 text-sm text-zinc-700">{steps.map((step, index) => <li key={index} className="flex gap-3"><span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-semibold text-zinc-700">{index + 1}</span><div className="min-w-0 flex-1 pt-0.5">{step}</div></li>)}</ol>
+    {withPost.length > 0 && <div className="mt-5 border-t border-zinc-100 pt-4">
+      <h3 className="text-sm font-semibold text-zinc-900">Hoặc mở bài của việc đang giao</h3>
+      <ul className="mt-1 divide-y divide-zinc-100">{withPost.map((task) => <li key={task.id} className="flex items-center justify-between gap-3 py-2">
+        <span className="min-w-0 text-sm"><span className="block truncate font-medium">{task.title}</span><span className="text-xs text-zinc-500">Hạn {dateTime(task.due_at)}, còn {task.task_assignees.filter((row) => row.status === "pending").length} người</span></span>
+        <a href={task.post_url!} target="_blank" rel="noopener noreferrer" aria-label={`Mở bài: ${task.title}`} className="inline-flex h-10 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 md:h-[30px]">Mở bài<Icon name="external" size={14} /></a>
+      </li>)}</ul>
+    </div>}
+  </Panel>;
 }
 
 export function ScanImport() {
@@ -120,27 +130,30 @@ export function ScanImport() {
   const canWrite = role === "owner" || role === "admin";
   const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const liveHash = useSyncExternalStore(noopSubscribe, () => window.location.hash, () => "");
-  const [capture, setCapture] = useState<{ hash: string; stored: string } | null>(null);
-  const [cleared, setCleared] = useState(false);
-  // Giữ lại phần # (hoặc bản đã lưu trong sessionStorage) ngay lần render đầu ở client, rồi mới xóa # khỏi địa chỉ.
-  if (capture === null && hydrated) setCapture({ hash: liveHash, stored: readStoredPayload() });
-  const phase = useMemo<Phase>(() => {
-    if (!capture) return { kind: "reading" };
-    if (cleared) return { kind: "empty" };
-    const source = capture.hash.length > 1 ? capture.hash : capture.stored;
-    if (source.length <= 1) return { kind: "empty" };
-    const parsed = parseScanPayload(source);
-    return parsed ? { kind: "data", scan: parsed } : { kind: "invalid" };
-  }, [capture, cleared]);
+  // Đọc phần # và bản đã lưu đúng một lần ở lần render đầu trên trình duyệt; sau đó # bị xóa khỏi địa chỉ.
+  const [capture, setCapture] = useState<{ fresh: boolean; invalid: boolean; current: StoredScan | null; other: StoredScan | null } | null>(null);
+  if (capture === null && hydrated) {
+    const stored = readStored();
+    const fresh = liveHash.length > 1;
+    const parsed = fresh ? parseScanPayload(liveHash) : null;
+    if (!parsed) setCapture({ fresh, invalid: fresh, current: fresh ? null : stored, other: null });
+    else if (stored && sameScanPost(stored.scan.source, parsed.source)) setCapture({ fresh, invalid: false, current: { ...stored, scan: mergeScans(stored.scan, parsed), parts: stored.parts + 1 }, other: null });
+    else setCapture({ fresh, invalid: false, current: { scan: parsed, parts: 1 }, other: stored && maybeSamePost(stored.scan.source, parsed.source) ? stored : null });
+  }
+  const scan = capture?.current?.scan ?? null;
+
   const [reloadKey, setReloadKey] = useState(0);
   const [club, setClub] = useState<ClubData | null>(null);
-  const [taskId, setTaskId] = useState("");
+  // null = chưa chọn tay: tự lấy việc có đúng link bài vừa quét.
+  const [pickedTaskId, setPickedTaskId] = useState<string | null>(null);
   const [frameSig, setFrameSig] = useState<FrameSig | null>(null);
   const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [tab, setTab] = useState<Tab>("missing");
+  const [pickedTeamId, setTeamId] = useState("");
   const [attachKey, setAttachKey] = useState("");
   const [attachMember, setAttachMember] = useState("");
-  const [unmatchedQuery, setUnmatchedQuery] = useState("");
-  const [unmatchedLimit, setUnmatchedLimit] = useState(PAGE);
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE);
   const [showAliases, setShowAliases] = useState(false);
   const [busy, setBusy] = useState("");
   // Đã bấm xác nhận "quét nhầm bài" cho việc nào (tự hết hiệu lực khi đổi việc).
@@ -149,14 +162,12 @@ export function ScanImport() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    if (!capture || capture.hash.length <= 1) return;
-    // Lưu bản hợp lệ để không mất khi đổi CLB hoặc tải lại; hộp nhớ này chỉ sống trong tab hiện tại.
-    if (phase.kind === "data") { try { window.sessionStorage.setItem(STORAGE_KEY, capture.hash); } catch { /* đầy bộ nhớ thì bỏ qua */ } }
+    if (!capture?.fresh) return;
+    if (capture.current) writeStored(capture.current);
     // Xóa phần # khỏi địa chỉ (tránh lưu dữ liệu trong lịch sử hoặc chia sẻ nhầm).
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname + window.location.search);
-  }, [capture, phase.kind]);
+  }, [capture]);
 
-  const dataKey = `${clubId}|${reloadKey}`;
   // Thành viên đổi ở tab khác: tải lại để đối chiếu không dùng danh sách cũ.
   useReloadOnAdminChange(() => setReloadKey((key) => key + 1));
 
@@ -165,24 +176,30 @@ export function ScanImport() {
     let active = true;
     const key = `${clubId}|${reloadKey}`;
     (async () => {
-      const [memberResult, aliasResult, taskResult] = await Promise.all([
-        supabase.from("club_members").select("id,full_name,facebook_url,is_active").eq("club_id", clubId).order("full_name"),
+      const [memberResult, aliasResult, taskResult, teamResult] = await Promise.all([
+        supabase.from("club_members").select("id,full_name,facebook_url,is_active,team_id,club_member_teams(team_id)").eq("club_id", clubId).order("full_name"),
         supabase.from("member_facebook_aliases").select("fb_key,member_id").eq("club_id", clubId).order("created_at", { ascending: false }),
         supabase.from("tasks").select("id,title,kind,post_url,frame_id,due_at,task_assignees(member_id,status)").eq("club_id", clubId).eq("status", "open").in("kind", ["engagement", "avatar"]).order("due_at", { ascending: true }),
+        supabase.from("teams").select("id,name").eq("club_id", clubId).order("name"),
       ]);
       if (!active) return;
-      const failure = memberResult.error ?? aliasResult.error ?? taskResult.error;
-      setClub({ key, members: (memberResult.data ?? []) as Member[], aliases: (aliasResult.data ?? []) as Alias[], tasks: (taskResult.data ?? []) as unknown as ScanTask[], error: failure ? "Không tải được thành viên hoặc việc. Vui lòng thử lại." : "" });
+      const failure = memberResult.error ?? aliasResult.error ?? taskResult.error ?? teamResult.error;
+      setClub({ key, members: (memberResult.data ?? []) as unknown as Member[], aliases: (aliasResult.data ?? []) as Alias[], tasks: (taskResult.data ?? []) as unknown as ScanTask[], teams: teamResult.data ?? [], error: failure ? "Không tải được thành viên hoặc việc. Vui lòng thử lại." : "" });
     })();
     return () => { active = false; };
   }, [supabase, clubId, canWrite, reloadKey]);
 
-  const loaded = club && club.key === dataKey ? club : null;
+  // Tải lại ngầm thì vẫn giữ dữ liệu cũ trên màn hình; chỉ đổi CLB mới hiện khung chờ.
+  const loaded = club && club.key.startsWith(`${clubId}|`) ? club : null;
   const allMembers = useMemo(() => loaded?.members ?? [], [loaded]);
   const members = useMemo(() => allMembers.filter((member) => member.is_active), [allMembers]);
   const aliases = useMemo(() => loaded?.aliases ?? [], [loaded]);
-  const tasks = useMemo(() => loaded?.tasks ?? [], [loaded]);
-  const task = tasks.find((row) => row.id === taskId) ?? null;
+  const teams = loaded?.teams ?? [];
+  // Ban của CLB khác (vừa đổi CLB) hoặc đã xóa thì bỏ lọc.
+  const teamId = teams.some((team) => team.id === pickedTeamId) ? pickedTeamId : "";
+  const tasks = loaded?.tasks ?? [];
+  const autoTask = scan ? tasks.find((row) => row.kind === "engagement" && row.post_url && sameScanPost(row.post_url, scan.source)) : undefined;
+  const task = pickedTaskId === null ? autoTask ?? null : tasks.find((row) => row.id === pickedTaskId) ?? null;
   const taskFrameId = task?.kind === "avatar" ? task.frame_id : null;
 
   useEffect(() => {
@@ -199,9 +216,8 @@ export function ScanImport() {
   const currentFrameSig = taskFrameId && frameSig?.frameId === taskFrameId ? frameSig : null;
   const frameLoading = !!taskFrameId && !currentFrameSig;
   const frameUsable = currentFrameSig?.status === "ok" ? currentFrameSig : null;
-  const scan = phase.kind === "data" ? phase.scan : null;
 
-  const { matched, unmatched, missing } = useMemo(() => {
+  const { seenItem, strangers, suggestions } = useMemo(() => {
     const keyToMember = new Map<string, Member>();
     const byId = new Map(members.map((member) => [member.id, member]));
     for (const member of members) {
@@ -212,17 +228,18 @@ export function ScanImport() {
       const member = byId.get(alias.member_id);
       if (member) keyToMember.set(alias.fb_key, member);
     }
-    const seen = new Set<string>();
-    const matchedRows: { item: ScanItem; member: Member }[] = [];
-    const unmatchedRows: ScanItem[] = [];
+    const seen = new Map<string, ScanItem>();
+    const unknown: ScanItem[] = [];
     for (const item of scan?.items ?? []) {
       const member = keyToMember.get(item.key);
-      if (!member) { unmatchedRows.push(item); continue; }
-      if (seen.has(member.id)) continue;
-      seen.add(member.id);
-      matchedRows.push({ item, member });
+      if (!member) unknown.push(item);
+      else if (!seen.has(member.id)) seen.set(member.id, item);
     }
-    return { matched: matchedRows, unmatched: unmatchedRows, missing: members.filter((member) => !seen.has(member.id)) };
+    // Người đã có tài khoản Facebook riêng thì không đoán nữa: người lạ trùng tên là người khác.
+    const known = new Set([...keyToMember.values()].map((member) => member.id));
+    const suggested = suggestMembers(unknown, members.filter((member) => !known.has(member.id)));
+    // Người có gợi ý đứng đầu để gắn cho nhanh.
+    return { seenItem: seen, strangers: [...unknown.filter((item) => suggested.has(item.key)), ...unknown.filter((item) => !suggested.has(item.key))], suggestions: suggested };
   }, [members, aliases, scan]);
 
   function verdictFor(item: ScanItem): Verdict {
@@ -231,42 +248,67 @@ export function ScanImport() {
     return signatureDistance(item.sig, frameUsable.sig, frameUsable.coverage) <= FRAME_MATCH_THRESHOLD ? "changed" : "not_changed";
   }
 
-  const rows = matched.map(({ item, member }) => {
-    const assignee = task?.task_assignees.find((row) => row.member_id === member.id) ?? null;
-    const verdict = verdictFor(item);
-    const eligible = assignee?.status === "pending";
-    // Không tick sẵn: admin tự chọn hoặc dùng các nút chọn nhanh.
-    const checked = eligible && (overrides[`${task?.id}:${member.id}`] ?? false);
-    return { item, member, assignee, verdict, eligible, checked };
-  });
-  const selectedIds = rows.filter((row) => row.checked).map((row) => row.member.id);
-  const eligibleCount = rows.filter((row) => row.eligible).length;
   // Việc tương tác gắn với một bài cụ thể: nếu trang vừa quét không phải bài đó thì kết quả có thể là của bài khác.
   const postMismatch = !!scan && task?.kind === "engagement" && !!task.post_url && !samePost(task.post_url, scan.source);
   const mismatchAcked = !!task && ackMismatchTaskId === task.id;
-  const missingStatus = (member: Member) => task?.task_assignees.find((row) => row.member_id === member.id)?.status ?? null;
-  const query = unmatchedQuery.trim().toLowerCase();
-  const filteredUnmatched = query ? unmatched.filter((item) => item.name.toLowerCase().includes(query) || item.key.includes(query)) : unmatched;
+  const inTeam = (member: Member) => !teamId || member.team_id === teamId || (member.club_member_teams ?? []).some((row) => row.team_id === teamId);
+  const teamNames = (member: Member) => teams.filter((team) => team.id === member.team_id || (member.club_member_teams ?? []).some((row) => row.team_id === team.id)).map((team) => team.name).join(", ");
+  const people = members.filter(inTeam).map((member) => {
+    const status = task?.task_assignees.find((row) => row.member_id === member.id)?.status ?? null;
+    const item = seenItem.get(member.id) ?? null;
+    const verdict = item ? verdictFor(item) : "na" as Verdict;
+    const eligible = !!item && status === "pending";
+    // Đúng bài của việc thì chọn sẵn người đã tương tác. Avatar chỉ là phỏng đoán, gộp tay thì không chắc cùng bài: không chọn sẵn.
+    const checked = eligible && (overrides[`${task?.id}:${member.id}`] ?? (task?.kind === "engagement" && !postMismatch && !capture?.current?.manual));
+    return { member, status, item, verdict, eligible, checked };
+  });
+  // Có việc thì chỉ tính người được giao; người đã xong từ trước không nằm trong nhóm "chưa".
+  const missing = people.filter((row) => !row.item && row.status !== "done" && (!task || row.status));
+  const seen = people.filter((row) => row.item || (task && row.status === "done"));
+  const selectedIds = seen.filter((row) => row.checked).map((row) => row.member.id);
+  const hasEligible = seen.some((row) => row.eligible);
+  const missingNoLink = missing.filter((row) => !row.member.facebook_url && !aliases.some((alias) => alias.member_id === row.member.id)).length;
+  const search = normalizeSearchText(query);
+  const shownStrangers = search ? strangers.filter((item) => normalizeSearchText(item.name).includes(search) || item.key.includes(search)) : strangers;
   const memberName = (memberId: string) => allMembers.find((member) => member.id === memberId)?.full_name ?? "Thành viên đã xóa";
+  const missingLabel = task?.kind === "avatar" ? "Chưa thấy" : "Chưa tương tác";
+  const seenLabel = task?.kind === "avatar" ? "Có trong danh sách" : "Đã tương tác";
 
-  function setChecked(memberId: string, value: boolean) {
-    setOverrides((current) => ({ ...current, [`${task?.id}:${memberId}`]: value }));
+  function selectRows(pick: (row: (typeof seen)[number]) => boolean) {
+    setOverrides((current) => ({ ...current, ...Object.fromEntries(seen.filter((row) => row.eligible).map((row) => [`${task?.id}:${row.member.id}`, pick(row)])) }));
   }
 
-  function selectRows(pick: (row: (typeof rows)[number]) => boolean) {
-    setOverrides((current) => ({ ...current, ...Object.fromEntries(rows.filter((row) => row.eligible).map((row) => [`${task?.id}:${row.member.id}`, pick(row)])) }));
+  function resetView() {
+    setPickedTaskId(null); setOverrides({}); setAttachKey(""); setQuery(""); setTab("missing"); setError(""); setNotice("");
   }
 
   function clearScan() {
-    try { window.sessionStorage.removeItem(STORAGE_KEY); } catch { /* bỏ qua */ }
-    setCleared(true); setTaskId(""); setOverrides({}); setAttachKey(""); setError("");
-    setNotice("Đã xóa kết quả quét khỏi trang này.");
+    writeStored(null);
+    setCapture({ fresh: false, invalid: false, current: null, other: null });
+    resetView();
   }
 
-  async function attach(item: ScanItem) {
-    if (!supabase || !attachMember) return;
+  // Lần quét trước không chắc cùng bài (vd. link không có id): để người dùng tự quyết gộp.
+  function mergeOther() {
+    if (!capture?.current || !capture.other) return;
+    const current = { scan: mergeScans(capture.other.scan, capture.current.scan), parts: capture.other.parts + capture.current.parts, manual: true };
+    writeStored(current);
+    setCapture({ fresh: false, invalid: false, current, other: null });
+    resetView();
+  }
+
+  async function copyMissing() {
+    const lines = missing.map((row) => `- ${row.member.full_name}${teamNames(row.member) ? ` (${teamNames(row.member)})` : ""}`);
+    try {
+      await navigator.clipboard.writeText([`${missingLabel} (${missing.length} người):`, ...lines].join("\n"));
+      setError(""); setNotice(`Đã chép tên ${missing.length} người. Dán vào nhóm chat để nhắc.`);
+    } catch { setError("Trình duyệt không cho chép tự động. Hãy bôi đen danh sách và chép tay."); }
+  }
+
+  async function attach(item: ScanItem, memberId: string) {
+    if (!supabase || !memberId) return;
     setBusy(`attach:${item.key}`); setError(""); setNotice("");
-    const { data, error: insertError } = await supabase.from("member_facebook_aliases").insert({ club_id: clubId, fb_key: item.key, member_id: attachMember }).select("fb_key");
+    const { data, error: insertError } = await supabase.from("member_facebook_aliases").insert({ club_id: clubId, fb_key: item.key, member_id: memberId }).select("fb_key");
     setBusy("");
     if (insertError) {
       if (insertError.code === "23505") {
@@ -277,9 +319,9 @@ export function ScanImport() {
       return;
     }
     if (!data?.length) { setError("Không gắn được: bạn không có quyền hoặc dữ liệu không hợp lệ."); return; }
-    setClub((current) => current ? { ...current, aliases: [{ fb_key: item.key, member_id: attachMember }, ...current.aliases] } : current);
+    setClub((current) => current ? { ...current, aliases: [{ fb_key: item.key, member_id: memberId }, ...current.aliases] } : current);
     setAttachKey(""); setAttachMember("");
-    setNotice(`Đã gắn “${item.name}” với ${memberName(attachMember)}. Lần quét sau sẽ tự nhận ra người này.`);
+    setNotice(`Đã nhớ “${item.name || item.key}” là ${memberName(memberId)}. Lần sau sẽ tự nhận ra.`);
   }
 
   async function detach(alias: Alias) {
@@ -300,114 +342,98 @@ export function ScanImport() {
     setBusy("");
     if (rpcError) { setError(friendlyError(rpcError, "Không đánh dấu được. Vui lòng thử lại.")); return; }
     const changed = typeof data === "number" ? data : selectedIds.length;
-    setNotice(`Đã đánh dấu xong cho ${changed} người${changed < selectedIds.length ? ` (${selectedIds.length - changed} người đã được cập nhật từ trước)` : ""}. Bạn có thể quét thêm (ví dụ bình luận) và đánh dấu tiếp.`);
+    setNotice(`Đã đánh dấu xong cho ${changed} người${changed < selectedIds.length ? ` (${selectedIds.length - changed} người đã được cập nhật từ trước)` : ""}.`);
     setReloadKey((key) => key + 1);
   }
 
-  const dataLoading = canWrite && !!supabase && !loaded;
   const rowPad = "px-4 py-3 sm:px-5";
-  const emptyNote = `${rowPad} text-sm text-zinc-500`;
-  const aliasSection = loaded && <Panel padded={false}>
-    <h2><button type="button" aria-expanded={showAliases} onClick={() => setShowAliases((open) => !open)} className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-base font-semibold text-zinc-900 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 sm:px-5">Tài khoản Facebook đã gắn ({aliases.length})<Icon name="chevron-down" className={`shrink-0 text-zinc-500 transition-transform ${showAliases ? "rotate-180" : ""}`} /></button></h2>
-    {showAliases && <div className="border-t border-zinc-100">
-      <p className={`${rowPad} text-xs text-zinc-500`}>Những tài khoản bạn đã gắn tay với thành viên. Gỡ nếu gắn nhầm hoặc muốn gắn lại cho người khác.</p>
-      {aliases.length ? <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{aliases.map((alias) => <li key={alias.fb_key} className={`flex flex-wrap items-center justify-between gap-2 ${rowPad}`}>
-        <div className="min-w-0"><p className="break-words text-sm font-medium">{memberName(alias.member_id)}{allMembers.find((member) => member.id === alias.member_id)?.is_active === false && <span className="ml-2 text-xs font-normal text-zinc-500">Ngừng hoạt động</span>}</p><p className="break-all text-xs text-zinc-500">{alias.fb_key}</p></div>
-        <Button variant="danger" size="sm" loading={busy === `detach:${alias.fb_key}`} onClick={() => void detach(alias)}>{busy === `detach:${alias.fb_key}` ? "Đang gỡ…" : "Gỡ"}</Button>
-      </li>)}</ul> : <p className={`${emptyNote} border-t border-zinc-100`}>Chưa gắn tài khoản Facebook nào. Khi kết quả quét có người chưa khớp, bạn có thể gắn họ với thành viên ở mục “Không khớp”.</p>}
-    </div>}
+  const emptyNote = `${rowPad} text-sm text-zinc-600`;
+  const summaryClass = "cursor-pointer rounded text-sm font-semibold text-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
+  const setup = <Panel><details open={capture !== null && !scan}><summary className={summaryClass}>Cài dấu trang (chỉ làm một lần, trên máy tính)</summary><div className="mt-3"><BookmarkletGuide /></div></details></Panel>;
+  const aliasSection = !!aliases.length && <Panel padded={false}>
+    <h2><button type="button" aria-expanded={showAliases} onClick={() => setShowAliases((open) => !open)} className="flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-semibold text-zinc-900 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 sm:px-5">Tài khoản Facebook đã nhớ ({aliases.length})<Icon name="chevron-down" className={`shrink-0 text-zinc-500 transition-transform ${showAliases ? "rotate-180" : ""}`} /></button></h2>
+    {showAliases && <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{aliases.map((alias) => <li key={alias.fb_key} className={`flex flex-wrap items-center justify-between gap-2 ${rowPad}`}>
+      <div className="min-w-0"><p className="break-words text-sm font-medium">{memberName(alias.member_id)}{allMembers.find((member) => member.id === alias.member_id)?.is_active === false && <span className="ml-2 text-xs font-normal text-zinc-500">Tạm khóa</span>}</p><p className="break-all text-xs text-zinc-500">{alias.fb_key}</p></div>
+      <Button variant="danger" size="sm" loading={busy === `detach:${alias.fb_key}`} onClick={() => void detach(alias)}>{busy === `detach:${alias.fb_key}` ? "Đang gỡ…" : "Gỡ"}</Button>
+    </li>)}</ul>}
   </Panel>;
-  const skeleton = (label: string) => <div role="status" aria-label={label} className="h-32 animate-pulse rounded-xl bg-zinc-100" />;
+  const skeleton = (label: string) => <div role="status" aria-label={label} className="h-40 animate-pulse rounded-xl bg-zinc-100" />;
 
   return <section className="mx-auto max-w-6xl p-5 sm:p-8">
-    <PageHeader title="Đối chiếu Facebook" description="Kiểm tra thành viên nào đã react, bình luận hoặc đổi avatar có khung. Bạn tự quét bài viết trên trình duyệt của mình bằng bookmarklet; trang này chỉ so khớp và đánh dấu xong." />
-    {error && <Notice tone="error">{error}</Notice>}
-    {notice && <Notice tone="success">{notice}</Notice>}
+    <PageHeader title="Đối chiếu Facebook" description="Xem thành viên nào chưa tương tác với một bài viết của CLB." actions={scan && <Button variant="secondary" icon="refresh" onClick={clearScan}>Quét bài khác</Button>} />
+    {error && <Toast tone="error" onClose={() => setError("")}>{error}</Toast>}
+    {notice && !error && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
     {!supabase && <Notice tone="warning">Thiếu cấu hình Supabase.</Notice>}
     {!canWrite && <Notice tone="warning">Chỉ Ban chủ nhiệm và Ban chủ chốt được đối chiếu và đánh dấu việc.</Notice>}
-    {loaded?.error && <Notice tone="error">{loaded.error}</Notice>}
+    {loaded?.error && <Notice tone="error" action={<Button size="sm" onClick={() => setReloadKey((key) => key + 1)}>Thử lại</Button>}>{loaded.error}</Notice>}
+    {capture?.invalid && <Notice tone="error">Dữ liệu quét bị hỏng hoặc bị cắt bớt. Hãy bấm lại dấu trang trên bài viết.</Notice>}
 
-    {phase.kind === "reading" && skeleton("Đang đọc dữ liệu quét")}
-
-    {(phase.kind === "empty" || phase.kind === "invalid") && <div className="space-y-5">
-      {phase.kind === "invalid" && <Notice tone="error">Dữ liệu quét không hợp lệ hoặc đã bị cắt bớt. Hãy quét lại bài viết bằng bookmarklet.</Notice>}
-      <Panel title="Cách quét một bài viết">
-        <p className="mb-4 text-sm text-zinc-600">Cài bookmarklet một lần, dùng lại cho mọi bài viết.</p>
-        <BookmarkletGuide />
-      </Panel>
-      {aliasSection}
-    </div>}
+    {!capture && skeleton("Đang đọc dữ liệu quét")}
+    {capture && !scan && <div className="space-y-5"><StartPanel tasks={tasks} />{setup}{aliasSection}</div>}
 
     {scan && <div className="space-y-5">
-      <Panel title={`Kết quả quét (${scan.items.length} người)`} actions={<Button variant="secondary" size="sm" onClick={clearScan}>Xóa kết quả quét</Button>}>
-        <Notice tone="warning">Dữ liệu này đến từ địa chỉ của trang, nên chỉ dùng nếu chính bạn vừa quét. Nếu bạn không nhớ đã quét, hãy xóa kết quả.</Notice>
-        <p className="text-xs text-zinc-600">Quét lúc {Number.isNaN(Date.parse(scan.scannedAt)) ? "không rõ" : new Date(scan.scannedAt).toLocaleString("vi-VN")}.</p>
-        <p className="mt-1 break-all text-xs text-zinc-600">Nguồn: {scan.source}</p>
-        <p className="mt-2 text-xs text-zinc-500">Lưu ý: khi quét phần bình luận, người được nhắc tên (@) trong bình luận cũng bị tính là đã tham gia. Hãy xem lại danh sách trước khi đánh dấu.</p>
-        <details className="mt-4 text-sm"><summary className="cursor-pointer rounded font-medium text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">Quét thêm bài viết hoặc phần bình luận</summary><div className="mt-3"><BookmarkletGuide primary={false} /></div></details>
-      </Panel>
+      {capture?.other && <Notice tone="info" className="mb-0!" action={<Button size="sm" onClick={mergeOther}>Gộp hai lần quét</Button>}>Lần quét trước có {capture.other.scan.items.length} người nhưng không rõ có cùng bài này không. Nếu cùng bài, hãy gộp.</Notice>}
+      {!loaded && canWrite && !!supabase && skeleton("Đang tải thành viên và việc")}
+      {loaded && <Panel padded={false}>
+        <div className="space-y-3 border-b border-zinc-100 p-4 sm:p-5">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <Field label="Việc"><select value={task?.id ?? ""} onChange={(event) => { setPickedTaskId(event.target.value); setNotice(""); setError(""); }} className={inputClass}><option value="">Không gắn việc, xem cả CLB</option>{tasks.map((row) => <option key={row.id} value={row.id}>{kindLabel[row.kind]}: {row.title}</option>)}</select></Field>
+            <Field label="Ban"><select value={teamId} onChange={(event) => setTeamId(event.target.value)} className={inputClass}><option value="">Tất cả các ban</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></Field>
+          </div>
+          <p className="text-xs text-zinc-600">Đọc được {scan.items.length} tài khoản{capture!.current!.parts > 1 ? ` sau ${capture!.current!.parts} lần quét` : ""}{Number.isNaN(Date.parse(scan.scannedAt)) ? "" : `, lúc ${dateTime(scan.scannedAt)}`}. <span className="break-all">Nguồn: {scan.source}</span>. Nếu không phải bạn vừa quét, hãy bấm “Quét bài khác”.</p>
+          {!tasks.length && <p className="text-xs text-zinc-600">Muốn lưu lại ai đã làm, hãy <Link href="/manage-clubs/tasks" className="font-medium text-emerald-800 underline">giao việc</Link> loại “Tương tác bài viết” kèm link bài.</p>}
+          {task?.kind === "avatar" && !task.frame_id && <Notice tone="warning" className="mb-0!">Việc này chưa gắn khung nên không nhận diện được avatar. Hãy tự xem và chọn người.</Notice>}
+          {task?.kind === "avatar" && frameLoading && <p role="status" className="text-xs text-zinc-500">Đang đọc ảnh khung…</p>}
+          {task?.kind === "avatar" && (currentFrameSig?.status === "failed" || currentFrameSig?.status === "thin") && <Notice tone="warning" className="mb-0!">{currentFrameSig.status === "failed" ? "Không đọc được ảnh khung" : "Khung không có viền đủ dày để nhận diện"}. Hãy tự xem avatar và chọn người.</Notice>}
+          {task && postMismatch && <Notice tone="warning" className="mb-0!">
+            <p className="font-semibold">Trang vừa quét có vẻ không phải bài viết của việc này.</p>
+            <p className="mt-1 break-all text-xs">Bài của việc: {task.post_url}</p>
+            <label className="mt-2 flex cursor-pointer items-start gap-2"><input type="checkbox" checked={mismatchAcked} onChange={(event) => setAckMismatchTaskId(event.target.checked ? task.id : "")} className="mt-0.5 size-4 shrink-0 accent-emerald-700" /><span>Tôi đã kiểm tra, đúng là bài này.</span></label>
+          </Notice>}
+        </div>
+        <FilterTabs label="Nhóm kết quả" value={tab} onChange={setTab} options={[{ value: "missing", label: missingLabel, count: missing.length }, { value: "seen", label: seenLabel, count: seen.length }, { value: "strangers", label: "Tài khoản lạ", count: strangers.length }]} />
 
-      {dataLoading && skeleton("Đang tải thành viên và việc")}
-
-      {loaded && <>
-        <Panel title="Việc cần đánh dấu">
-          {tasks.length ? <div className="space-y-3">
-            <Field label="Chọn việc đang mở"><select value={taskId} onChange={(event) => { setTaskId(event.target.value); setNotice(""); setError(""); }} className={inputClass}><option value="">Chỉ xem, chưa chọn việc</option>{tasks.map((row) => <option key={row.id} value={row.id}>{kindLabel[row.kind]}: {row.title}</option>)}</select></Field>
-            {task && <div className="space-y-2 text-sm text-zinc-600">
-              <p className="break-words"><span className="font-medium text-zinc-800">{kindLabel[task.kind]}</span>, hạn {new Date(task.due_at).toLocaleString("vi-VN")}, {task.task_assignees.filter((row) => row.status === "pending").length}/{task.task_assignees.length} người còn chờ.</p>
-              {task.kind === "engagement" && task.post_url?.startsWith("https://") && <p><a href={task.post_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded font-medium text-emerald-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">Mở bài viết của việc này<Icon name="external" size={14} /></a></p>}
-              <p className="text-xs text-zinc-500">Chưa ai được tick sẵn. Hãy chọn từng người, hoặc dùng nút chọn nhanh ở mục “Khớp”.</p>
-              {task.kind === "avatar" && !task.frame_id && <Notice tone="warning" className="mb-0!">Việc này chưa gắn khung nên không tự nhận diện được avatar. Hãy tick tay những người bạn đã xác nhận.</Notice>}
-              {task.kind === "avatar" && task.frame_id && frameLoading && <p role="status" className="text-xs text-zinc-500">Đang đọc ảnh khung…</p>}
-              {task.kind === "avatar" && currentFrameSig?.status === "failed" && <Notice tone="warning" className="mb-0!">Không đọc được ảnh khung nên không so sánh được. Hãy tick tay.</Notice>}
-              {task.kind === "avatar" && currentFrameSig?.status === "thin" && <Notice tone="warning" className="mb-0!">Khung không có viền đủ dày để nhận diện, nên trang không đoán. Hãy xem avatar bằng mắt và tick tay.</Notice>}
-              {task.kind === "avatar" && frameUsable && <p className="text-xs text-zinc-500">Nhận diện avatar là thử nghiệm, chỉ là phỏng đoán theo màu viền avatar nhỏ. Hãy xem lại bằng mắt trước khi xác nhận.</p>}
-            </div>}
-          </div> : <p className="text-sm text-zinc-500">CLB chưa có việc đang mở loại “Tương tác bài viết” hoặc “Thay avatar”. <Link href="/manage-clubs/tasks" className="font-medium text-emerald-800 underline">Tạo việc ở mục Giao việc</Link> rồi quay lại quét. Bạn vẫn có thể xem đối chiếu và gắn tài khoản Facebook ở dưới.</p>}
-        </Panel>
-
-        <Panel title={`Khớp (${matched.length})`} padded={false} actions={task && eligibleCount > 0 && <>
-          <Button variant="secondary" size="sm" onClick={() => selectRows(() => true)}>Chọn hết người khớp</Button>
-          {frameUsable && <Button variant="secondary" size="sm" onClick={() => selectRows((row) => row.verdict === "changed")}>Chọn người có vẻ đã thay khung</Button>}
-          <Button variant="ghost" size="sm" onClick={() => selectRows(() => false)}>Bỏ chọn hết</Button></>}>
-          {rows.length ? <ul className="divide-y divide-zinc-100">{rows.map((row) => <li key={row.member.id}>
-            <label className={`flex items-start gap-3 ${rowPad} ${row.eligible ? "cursor-pointer hover:bg-zinc-50" : "opacity-70"}`}>
-              <input type="checkbox" disabled={!task || !row.eligible} checked={row.checked} onChange={(event) => setChecked(row.member.id, event.target.checked)} className="mt-1 size-4 shrink-0 accent-emerald-700" />
-              <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="break-words text-sm font-medium">{row.member.full_name}</span>{row.verdict !== "na" && <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${verdictClass[row.verdict]}`}>{verdictLabel[row.verdict]}</span>}</span>
-                <span className="mt-0.5 block break-words text-xs text-zinc-500">Trên Facebook: {row.item.name || row.item.key}{task && (row.assignee ? ` · ${assigneeLabel[row.assignee.status]}` : " · Không được giao việc này")}</span></span>
-            </label>
-          </li>)}</ul> : <p className={emptyNote}>Chưa có người nào trong kết quả quét khớp với thành viên CLB. Hãy gắn tài khoản ở mục “Không khớp” bên dưới.</p>}
-          {task && postMismatch && <div className="border-t border-zinc-100 p-4 sm:p-5">
-            <Notice tone="warning" className="mb-0!">
-              <p className="font-semibold">Trang vừa quét có vẻ không phải bài viết của việc này.</p>
-              <p className="mt-1 break-all text-xs">Bài của việc: {task.post_url}</p>
-              <p className="mt-1 break-all text-xs">Trang đã quét: {scan?.source}</p>
-              <label className="mt-3 flex cursor-pointer items-start gap-2"><input type="checkbox" checked={mismatchAcked} onChange={(event) => setAckMismatchTaskId(event.target.checked ? task.id : "")} className="mt-0.5 size-4 shrink-0 accent-emerald-700" /><span>Tôi đã kiểm tra: danh sách này đúng là của bài viết của việc, vẫn đánh dấu xong.</span></label>
-            </Notice>
+        {tab === "missing" && <div className="border-t border-zinc-100">
+          {missing.length > 0 && <div className={`flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 ${rowPad}`}>
+            <p className="min-w-0 flex-1 basis-60 text-xs text-zinc-600">{missingNoLink ? `${missingNoLink} người chưa có link Facebook nên chưa chắc là họ chưa tương tác.` : "Danh sách đúng khi bạn đã cuộn hết danh sách trên Facebook."}</p>
+            <Button variant="primary" onClick={() => void copyMissing()}>Chép danh sách</Button>
           </div>}
-          {task && <div className="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-b-xl border-t border-zinc-100 bg-white px-4 py-3 sm:px-5"><Button variant="primary" icon="check" loading={busy === "apply"} disabled={!selectedIds.length || (postMismatch && !mismatchAcked)} onClick={() => void apply()}>{busy === "apply" ? "Đang lưu…" : `Đánh dấu xong cho ${selectedIds.length} người`}</Button><p className="min-w-0 flex-1 text-xs text-zinc-500">Chỉ đổi người đang “Chờ”, không đụng người đã xong hoặc đã bị đánh dấu chưa hoàn thành.</p></div>}
-        </Panel>
+          {suggestions.size > 0 && <div className={`flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 ${rowPad}`}><p className="min-w-0 flex-1 basis-60 text-sm text-amber-900">{suggestions.size} tài khoản lạ trùng tên với người chưa thấy.</p><Button size="sm" onClick={() => { setTab("strangers"); setQuery(""); }}>Xem và xác nhận</Button></div>}
+          {missing.length ? <ul className="divide-y divide-zinc-100">{missing.map((row) => <li key={row.member.id} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 ${rowPad}`}>
+            <span className="min-w-0"><span className="block break-words text-sm font-medium">{row.member.full_name}</span><span className="block text-xs text-zinc-500">{teamNames(row.member) || "Chưa có ban"}</span></span>
+            {!row.member.facebook_url && !aliases.some((alias) => alias.member_id === row.member.id) && <Badge tone="warning">Chưa có link Facebook</Badge>}
+          </li>)}</ul> : <p className={emptyNote}>{people.length ? "Không còn ai. Mọi người đều đã có trong kết quả quét." : "Không có thành viên nào trong ban này."}</p>}
+        </div>}
 
-        <Panel title={`Không khớp (${unmatched.length})`} padded={false}>
-          <p className={`${rowPad} text-xs text-zinc-500`}>Người trong kết quả quét chưa nhận ra là thành viên nào, thường là người ngoài CLB hoặc thành viên chưa điền link Facebook. Gắn tài khoản để lần sau tự khớp.</p>
-          {unmatched.length > 0 && <div className="px-4 pb-3 sm:px-5"><input type="search" aria-label="Tìm trong danh sách không khớp" value={unmatchedQuery} onChange={(event) => { setUnmatchedQuery(event.target.value); setUnmatchedLimit(PAGE); }} className={inputClass} placeholder="Tìm trong danh sách: gõ tên để lọc" /></div>}
-          {filteredUnmatched.length ? <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{filteredUnmatched.slice(0, unmatchedLimit).map((item) => <li key={item.key} className={rowPad}>
-            <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><p className="break-words text-sm font-medium">{item.name || "(Không có tên)"}</p><p className="break-all text-xs text-zinc-500">{item.key}</p></div>
-              {attachKey !== item.key && <Button variant="secondary" size="sm" onClick={() => { setAttachKey(item.key); setAttachMember(""); }}>Gắn với thành viên</Button>}</div>
-            {attachKey === item.key && <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-zinc-50 p-3"><Field label="Thành viên" className="min-w-52 flex-1"><select value={attachMember} onChange={(event) => setAttachMember(event.target.value)} className={inputClass} data-autofocus><option value="">Chọn thành viên</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></Field>
-              <Button variant="secondary" loading={busy === `attach:${item.key}`} disabled={!attachMember} onClick={() => void attach(item)}>{busy === `attach:${item.key}` ? "Đang gắn…" : "Gắn"}</Button>
-              <Button variant="ghost" disabled={busy === `attach:${item.key}`} onClick={() => setAttachKey("")}>Hủy</Button></div>}
-          </li>)}</ul> : <p className={`${emptyNote} border-t border-zinc-100`}>{unmatched.length ? "Không có người phù hợp với từ khóa." : "Mọi người trong kết quả quét đều đã khớp."}</p>}
-          {filteredUnmatched.length > unmatchedLimit && <div className="border-t border-zinc-100 px-4 py-3 sm:px-5"><Button variant="secondary" size="sm" onClick={() => setUnmatchedLimit((limit) => limit + PAGE)}>Hiện thêm ({filteredUnmatched.length - unmatchedLimit} người)</Button></div>}
-        </Panel>
+        {tab === "seen" && <div className="border-t border-zinc-100">
+          {task && hasEligible && <div className={`flex flex-wrap items-center gap-2 border-b border-zinc-100 ${rowPad}`}>
+            <Button size="sm" onClick={() => selectRows(() => true)}>Chọn hết</Button>
+            {frameUsable && <Button size="sm" onClick={() => selectRows((row) => row.verdict === "changed")}>Chọn người có vẻ đã thay khung</Button>}
+            <Button variant="ghost" size="sm" onClick={() => selectRows(() => false)}>Bỏ chọn</Button>
+            <p className="min-w-0 flex-1 basis-60 text-xs text-zinc-600">{task.kind === "avatar" ? "Nhận diện khung chỉ là phỏng đoán, hãy xem lại bằng mắt." : "Nếu quét phần bình luận, người chỉ được nhắc tên (@) cũng bị tính."}</p>
+          </div>}
+          {seen.length ? <ul className="divide-y divide-zinc-100">{seen.map((row) => { const body = <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-2"><span className="break-words text-sm font-medium">{row.member.full_name}</span>{row.verdict !== "na" && <Badge tone={verdictTone[row.verdict]}>{verdictLabel[row.verdict]}</Badge>}{row.status === "done" && <Badge tone="success">Đã xong</Badge>}{row.status === "missed" && <Badge>Đã ghi là chưa hoàn thành</Badge>}</span><span className="mt-0.5 block break-words text-xs text-zinc-500">{row.item ? `Trên Facebook: ${row.item.name || row.item.key}` : "Không có trong lần quét này"}{task && !row.status ? ". Không được giao việc này" : ""}</span></span>;
+            return <li key={row.member.id}>{row.eligible ? <label className={`flex cursor-pointer items-start gap-3 hover:bg-zinc-50 ${rowPad}`}><input type="checkbox" checked={row.checked} onChange={(event) => setOverrides((current) => ({ ...current, [`${task?.id}:${row.member.id}`]: event.target.checked }))} className="mt-1 size-4 shrink-0 accent-emerald-700" />{body}</label> : <div className={`flex ${rowPad}`}>{body}</div>}</li>; })}</ul> : <p className={emptyNote}>Chưa nhận ra thành viên nào. Hãy xem “Tài khoản lạ” để gắn tài khoản với thành viên.</p>}
+          {task && hasEligible && <div className="sticky bottom-0 flex flex-wrap items-center gap-3 rounded-b-xl border-t border-zinc-100 bg-white px-4 py-3 sm:px-5"><Button variant="primary" icon="check" loading={busy === "apply"} disabled={!selectedIds.length || (postMismatch && !mismatchAcked)} onClick={() => void apply()}>{busy === "apply" ? "Đang lưu…" : `Đánh dấu xong ${selectedIds.length} người`}</Button>{postMismatch && !mismatchAcked && <p className="text-xs text-amber-900">Cần xác nhận đúng bài ở phía trên.</p>}</div>}
+        </div>}
 
-        <Panel title={`Thành viên chưa thấy (${missing.length})`} padded={false}>
-          <p className={`${rowPad} text-xs text-zinc-500`}>Thành viên đang hoạt động không có trong kết quả quét. Có thể họ chưa làm, hoặc chưa cuộn hết danh sách, hoặc tài khoản Facebook chưa được gắn.</p>
-          {missing.length ? <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{missing.map((member) => { const status = missingStatus(member); return <li key={member.id} className={`flex flex-wrap items-start justify-between gap-2 text-sm ${rowPad}`}><span className="min-w-0 break-words font-medium">{member.full_name}{!member.facebook_url && <span className="ml-2 text-xs font-normal text-amber-800">Chưa có link Facebook</span>}</span>{task && <span className="text-xs text-zinc-500">{status ? assigneeLabel[status] : "Không được giao việc này"}</span>}</li>; })}</ul> : <p className={`${emptyNote} border-t border-zinc-100`}>Mọi thành viên đang hoạt động đều có trong kết quả quét.</p>}
-        </Panel>
-
-        {aliasSection}
-      </>}
+        {tab === "strangers" && <div className="border-t border-zinc-100">
+          <div className={`space-y-3 border-b border-zinc-100 ${rowPad}`}>
+            <p className="text-xs text-zinc-600">Người ngoài CLB, hoặc thành viên chưa có link Facebook. Gắn một lần, lần sau tự nhận ra.</p>
+            {strangers.length > 0 && <input type="search" aria-label="Tìm trong tài khoản lạ" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} className={inputClass} placeholder="Tìm theo tên" />}
+          </div>
+          {shownStrangers.length ? <ul className="divide-y divide-zinc-100">{shownStrangers.slice(0, limit).map((item) => { const suggested = suggestions.get(item.key); const attaching = busy === `attach:${item.key}`; return <li key={item.key} className={rowPad}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><p className="break-words text-sm font-medium">{item.name || "(Không có tên)"}</p><a href={item.key.startsWith("id:") ? `https://www.facebook.com/profile.php?id=${item.key.slice(3)}` : `https://www.facebook.com/${item.key.slice(2)}`} target="_blank" rel="noopener noreferrer" className="break-all text-xs text-zinc-600 underline">Xem trang cá nhân</a></div>
+              {attachKey !== item.key && <span className="flex flex-wrap gap-2">{suggested && <Button size="sm" icon="check" loading={attaching} onClick={() => void attach(item, suggested)}>Đúng là {memberName(suggested)}</Button>}<Button variant="ghost" size="sm" disabled={attaching} onClick={() => { setAttachKey(item.key); setAttachMember(""); }}>{suggested ? "Người khác" : "Gắn với thành viên"}</Button></span>}</div>
+            {attachKey === item.key && <div className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-zinc-50 p-3"><Field label="Thành viên" className="min-w-52 flex-1"><select value={attachMember} onChange={(event) => setAttachMember(event.target.value)} className={inputClass} autoFocus><option value="">Chọn thành viên</option>{members.filter((member) => !seenItem.has(member.id)).map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></Field>
+              <Button loading={attaching} disabled={!attachMember} onClick={() => void attach(item, attachMember)}>{attaching ? "Đang gắn…" : "Gắn"}</Button>
+              <Button variant="ghost" disabled={attaching} onClick={() => setAttachKey("")}>Hủy</Button></div>}
+          </li>; })}</ul> : <p className={emptyNote}>{strangers.length ? "Không có ai khớp từ khóa." : "Mọi tài khoản trong kết quả quét đều là thành viên."}</p>}
+          {shownStrangers.length > limit && <div className="border-t border-zinc-100 px-4 py-3 sm:px-5"><Button size="sm" onClick={() => setLimit((value) => value + PAGE)}>Hiện thêm ({shownStrangers.length - limit} người)</Button></div>}
+        </div>}
+      </Panel>}
+      {setup}
+      {aliasSection}
     </div>}
   </section>;
 }

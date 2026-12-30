@@ -9,6 +9,7 @@ import { fetchAllPages } from "../admin/recruitment/loadAnswers";
 import { Button } from "../admin/ui/Button";
 import { Field, inputClass } from "../admin/ui/Field";
 import { Notice } from "../admin/ui/Notice";
+import { useCurrentAdminClub } from "../admin/AdminClubContext";
 import { APPLICATION_COLUMNS, buildApplicantRows, type ApplicationRecord } from "./applicationRows";
 
 type Campaign = { id: string; name: string; status: string; start_date: string | null; end_date: string | null; created_at: string };
@@ -24,6 +25,7 @@ export function ApplicationImport({ clubId, onImport, onClose }: { clubId: strin
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(0);
+  const canRead = useCurrentAdminClub().can("recruitment");
 
   async function loadCampaigns() {
     const supabase = getSupabaseClient();
@@ -64,6 +66,7 @@ export function ApplicationImport({ clubId, onImport, onClose }: { clubId: strin
 
   // Hộp chỉ được gắn khi người dùng bấm "Import đơn ứng tuyển": tải danh sách đợt một lần.
   useEffect(() => {
+    if (!canRead) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadCampaigns();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,6 +82,9 @@ export function ApplicationImport({ clubId, onImport, onClose }: { clubId: strin
     setPositionId(value);
     void loadPreview(campaigns ?? [], campaignId, value, positions);
   }
+
+  // Thiếu quyền thì RLS trả 0 đơn, trông như chưa có ai nộp: phải nói rõ lý do.
+  if (!canRead) return <Notice tone="warning" className="mt-4 mb-0!" action={<Button size="sm" onClick={onClose}>Đóng</Button>}>Bạn chưa có quyền “Tuyển thành viên” nên không xem được đơn ứng tuyển. Hãy nhờ Chủ nhiệm cấp quyền ở mục Nhiệm kỳ, hoặc tải file người nhận lên.</Notice>;
 
   // Khối nền nhạt (không viền) để không lồng khung trong Panel.
   return (

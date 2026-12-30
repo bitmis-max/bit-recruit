@@ -4,23 +4,23 @@ import { useEffect, useState, type FormEvent } from "react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { friendlyError } from "../../../lib/ui/friendly-error";
 import { Button } from "../ui/Button";
+import { CreatePanel } from "../ui/CreatePanel";
 import { Field, inputClass } from "../ui/Field";
-import { Notice } from "../ui/Notice";
 import { Panel } from "../ui/Panel";
-import { QuestionList, type EditableQuestion } from "./QuestionFields";
+import { NEW_QUESTION, QuestionList, SaveBar, type EditableQuestion } from "./QuestionFields";
 
 export type { QuestionType } from "./QuestionFields";
 export type Question = EditableQuestion;
 type TemplateOption = { id: string; name: string; is_default: boolean };
 export const interviewAvailabilityQuestion = "Thời gian có thể tham gia phỏng vấn";
-type Props = { positionId: string; form: { id: string; name: string; description: string | null; source_template_id: string | null } | null; questions: Question[]; canWrite: boolean; onFormChange: (form: Props["form"]) => void; onQuestionsChange: (questions: Question[]) => void; onError: (message: string) => void; onDirtyChange?: (dirty: boolean) => void };
+type Props = { positionId: string; form: { id: string; name: string; description: string | null; source_template_id: string | null } | null; questions: Question[]; canWrite: boolean; dirty: boolean; onSuccess: (message: string) => void; onFormChange: (form: Props["form"]) => void; onQuestionsChange: (questions: Question[]) => void; onError: (message: string) => void; onDirtyChange?: (dirty: boolean) => void };
 
-export function FormBuilder({ positionId, form, questions, canWrite, onFormChange, onQuestionsChange, onError, onDirtyChange }: Props) {
+export function FormBuilder({ positionId, form, questions, canWrite, dirty, onSuccess, onFormChange, onQuestionsChange, onError, onDirtyChange }: Props) {
   const [saving, setSaving] = useState(false);
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [note, setNote] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const supabase = getSupabaseClient();
 
   useEffect(() => {
@@ -42,7 +42,6 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
 
   async function saveForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!canWrite || !supabase) return;
-    setNote("");
     const values = new FormData(event.currentTarget);
     setSaving(true);
     try {
@@ -68,7 +67,8 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
         savedForm = data;
       }
       onFormChange(savedForm);
-      setNote(form ? "Đã lưu biểu mẫu." : "Đã tạo biểu mẫu.");
+      setRenaming(false);
+      onSuccess(form ? "Đã lưu biểu mẫu." : "Đã tạo biểu mẫu.");
     } catch (error) {
       onError(friendlyError(error, "Không lưu được biểu mẫu."));
     }
@@ -77,7 +77,6 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
 
   async function deleteForm() {
     if (!form || !supabase || !confirm("Xóa biểu mẫu và toàn bộ câu hỏi trong biểu mẫu này?")) return;
-    setNote("");
     const { data: savedQuestions, error: questionLoadError } = await supabase.from("form_questions").select("id").eq("form_id", form.id);
     if (questionLoadError) { onError(friendlyError(questionLoadError, "Không kiểm tra được câu hỏi của biểu mẫu.")); return; }
     const questionIds = (savedQuestions ?? []).map((question) => question.id);
@@ -87,18 +86,17 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
       if (count) { onError("Biểu mẫu đã có câu trả lời. Không thể xóa để bảo toàn dữ liệu ứng viên."); return; }
     }
     const { error } = await supabase.from("application_forms").delete().eq("id", form.id);
-    if (error) onError(friendlyError(error, "Không xóa được biểu mẫu.")); else { onFormChange(null); onQuestionsChange([]); setOpenId(null); setNote("Đã xóa biểu mẫu."); }
+    if (error) onError(friendlyError(error, "Không xóa được biểu mẫu.")); else { onFormChange(null); onQuestionsChange([]); setOpenId(null); setRenaming(false); onDirtyChange?.(false); onSuccess("Đã xóa biểu mẫu."); }
   }
 
   async function addQuestion() {
     if (!form || !supabase) return;
-    const { data, error } = await supabase.from("form_questions").insert({ form_id: form.id, question_text: "Câu hỏi mới", question_type: "text", field_key: null, is_required: false, order_index: questions.length }).select("id,question_text,question_type,field_key,options,is_required,order_index").single();
-    if (error) onError(friendlyError(error, "Không thêm được câu hỏi.")); else { onQuestionsChange([...questions, data as Question]); setOpenId((data as Question).id); setNote(""); }
+    const { data, error } = await supabase.from("form_questions").insert({ form_id: form.id, question_text: NEW_QUESTION, question_type: "text", field_key: null, is_required: false, order_index: questions.length }).select("id,question_text,question_type,field_key,options,is_required,order_index").single();
+    if (error) onError(friendlyError(error, "Không thêm được câu hỏi.")); else { onQuestionsChange([...questions, data as Question]); setOpenId((data as Question).id); }
   }
 
   async function saveQuestions() {
     if (!form || !supabase || !canWrite) return;
-    setNote("");
     const rows = [...questions].sort((a, b) => {
       const aIsAvailability = a.question_text.trim() === interviewAvailabilityQuestion;
       const bIsAvailability = b.question_text.trim() === interviewAvailabilityQuestion;
@@ -129,10 +127,10 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
       });
       if (failed) onError(friendlyError(failed, "Không lưu được câu hỏi."));
       else {
-    onQuestionsChange(payload.map(({ question, index, options }) => ({ ...question, question_text: question.question_text.trim(), options, order_index: index })));
+        onQuestionsChange(payload.map(({ question, index, options }) => ({ ...question, question_text: question.question_text.trim(), options, order_index: index })));
         onError("");
         onDirtyChange?.(false);
-        setNote("Đã lưu các câu hỏi và thứ tự.");
+        onSuccess("Đã lưu các câu hỏi và thứ tự.");
       }
     } catch (error) {
       onError(friendlyError(error, "Không lưu được câu hỏi."));
@@ -151,6 +149,7 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
     const next = questions.filter((question) => question.id !== id).map((question, index) => ({ ...question, order_index: index }));
     onQuestionsChange(next);
     if (openId === id) setOpenId(null);
+    onSuccess("Đã xóa câu hỏi.");
   }
 
   async function moveQuestion(sourceId: string, targetId: string) {
@@ -174,27 +173,37 @@ export function FormBuilder({ positionId, form, questions, canWrite, onFormChang
     .filter((question) => question.question_text.trim() !== interviewAvailabilityQuestion)
     .sort((a, b) => a.order_index - b.order_index);
 
-  return <div className="space-y-5">
-    {note && <Notice tone="success" className="!mb-0">{note}</Notice>}
-    <Panel title="Biểu mẫu ứng tuyển">
-      <p className="-mt-1 mb-4 text-sm text-zinc-600">Mỗi vị trí tuyển có một biểu mẫu riêng.</p>
-      <form key={form?.id ?? positionId} onSubmit={saveForm} className="grid gap-4 sm:grid-cols-2">
-        <Field label="Tên biểu mẫu"><input name="name" required defaultValue={form?.name ?? ""} placeholder="Ví dụ: Đơn ứng tuyển ban Nội dung" disabled={!canWrite} className={inputClass} /></Field>
-        <Field label="Mô tả"><textarea name="description" rows={2} defaultValue={form?.description ?? ""} disabled={!canWrite} className={inputClass} /></Field>
-        {!form && canWrite && <Field label="Template biểu mẫu" hint="Câu hỏi được sao chép vào biểu mẫu này; thay đổi template sau đó không ảnh hưởng biểu mẫu đã tạo." className="sm:col-span-2"><select required value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)} className={inputClass}><option value="">Chọn template để khởi tạo</option>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.is_default ? " (mặc định)" : ""}</option>)}</select></Field>}
-        {canWrite && <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-          <Button type="submit" variant={form ? "secondary" : "primary"} loading={saving}>{saving ? "Đang lưu…" : form ? "Lưu biểu mẫu" : "Tạo biểu mẫu"}</Button>
-          {form && <Button variant="danger" icon="trash" className="sm:ml-auto" onClick={() => void deleteForm()}>Xóa biểu mẫu</Button>}
-        </div>}
-      </form>
-    </Panel>
+  if (!form) return <Panel title="Tạo biểu mẫu">
+    {!canWrite ? <p className="text-sm text-zinc-600">Vị trí này chưa có biểu mẫu.</p>
+      : <form key={positionId} onSubmit={saveForm} className="space-y-4">
+        <Field label="Tạo từ mẫu" hint="Câu hỏi được sao chép sang; sửa mẫu về sau không ảnh hưởng biểu mẫu này."><select required value={selectedTemplateId} onChange={(event) => setSelectedTemplateId(event.target.value)} className={inputClass}><option value="">{templates.length ? "Chọn mẫu" : "Chưa có mẫu, hãy tạo ở mục Biểu mẫu"}</option>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.is_default ? " (mặc định)" : ""}</option>)}</select></Field>
+        <Field label="Tên biểu mẫu"><input name="name" required placeholder="Ví dụ: Đơn ứng tuyển ban Nội dung" className={inputClass} /></Field>
+        <Field label="Mô tả"><textarea name="description" rows={2} className={inputClass} /></Field>
+        <Button type="submit" variant="primary" loading={saving}>{saving ? "Đang tạo…" : "Tạo biểu mẫu"}</Button>
+      </form>}
+  </Panel>;
 
-    {form && <Panel title={`Câu hỏi (${editableQuestions.length})`} padded={false} actions={canWrite && <Button size="sm" icon="plus" onClick={() => void addQuestion()}>Thêm câu hỏi</Button>}>
-      <p className="border-b border-zinc-100 px-4 py-2.5 text-xs text-zinc-500 sm:px-5">Các ca phỏng vấn đang mở sẽ tự hiện ở cuối biểu mẫu ứng viên. Bấm một câu để sửa.</p>
+  return <div className="space-y-4">
+    <CreatePanel open={renaming} title="Sửa thông tin biểu mẫu" onClose={() => setRenaming(false)}>
+      <form key={form.id} onSubmit={saveForm} className="space-y-4">
+        <Field label="Tên biểu mẫu"><input name="name" required defaultValue={form.name} className={inputClass} /></Field>
+        <Field label="Mô tả"><textarea name="description" rows={2} defaultValue={form.description ?? ""} className={inputClass} /></Field>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" variant="primary" loading={saving}>{saving ? "Đang lưu…" : "Lưu biểu mẫu"}</Button>
+          <Button onClick={() => setRenaming(false)}>Hủy</Button>
+          <Button variant="danger" icon="trash" className="sm:ml-auto" onClick={() => void deleteForm()}>Xóa biểu mẫu</Button>
+        </div>
+      </form>
+    </CreatePanel>
+    <Panel title={<span className="break-words">{form.name}</span>} padded={false} actions={canWrite && <>
+      <Button size="sm" icon="edit" aria-expanded={renaming} onClick={() => setRenaming(true)}>Sửa thông tin</Button>
+      <Button size="sm" icon="plus" onClick={() => void addQuestion()}>Thêm câu hỏi</Button>
+    </>}>
+      <p className="border-b border-zinc-100 px-4 py-2.5 text-xs text-zinc-500 sm:px-5">{editableQuestions.length} câu hỏi. Ca phỏng vấn đang mở tự hiện ở cuối biểu mẫu ứng viên.</p>
       {!editableQuestions.length
         ? <p className="px-4 py-8 text-center text-sm text-zinc-500">Chưa có câu hỏi.{canWrite ? " Bấm “Thêm câu hỏi” để bắt đầu." : ""}</p>
         : <QuestionList questions={editableQuestions} canWrite={canWrite} hideFieldMapping openId={openId} onOpenChange={setOpenId} onPatch={patchQuestion} onDelete={(id) => void deleteQuestion(id)} onMove={(source, target) => void moveQuestion(source, target)} />}
-      {canWrite && <div className="flex justify-end border-t border-zinc-100 px-4 py-3 sm:px-5"><Button variant="primary" loading={saving} onClick={() => void saveQuestions()}>{saving ? "Đang lưu câu hỏi…" : "Lưu các câu hỏi"}</Button></div>}
-    </Panel>}
+      {canWrite && <SaveBar dirty={dirty} busy={saving} onSave={() => void saveQuestions()} />}
+    </Panel>
   </div>;
 }

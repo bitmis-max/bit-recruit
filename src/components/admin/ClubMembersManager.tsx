@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { useCurrentAdminClub } from "./AdminClubContext";
 import { MemberImportDialog } from "./MemberImportDialog";
 import { roleLabel, roleLabels } from "./roles";
+import { EditDrawer } from "./EditDrawer";
 import { CLUB_PERMISSIONS, isClubPermission } from "../../lib/admin/permissions";
 import { normalizeSearchText } from "../../lib/recruitment/search";
 import { notifyMembersChanged, requestJson, useReloadOnAdminChange } from "./adminClient";
@@ -12,10 +13,12 @@ import { Button } from "./ui/Button";
 import { CreatePanel } from "./ui/CreatePanel";
 import { EmptyState } from "./ui/EmptyState";
 import { Field, inputClass } from "./ui/Field";
+import { FilterTabs } from "./ui/FilterTabs";
 import { Icon } from "./ui/Icon";
 import { Notice } from "./ui/Notice";
 import { PageHeader } from "./ui/PageHeader";
 import { Panel } from "./ui/Panel";
+import { Toast } from "./ui/Toast";
 
 type Member = { id: string; full_name: string; student_code: string | null; class_name: string | null; team_id: string | null; team_ids?: string[] | null; role: string; is_active: boolean; user_id: string | null; email: string | null; phone: string | null; facebook_url: string | null; title: string | null; permissions: string[] | null; is_head: boolean | null };
 type Team = { id: string; name: string };
@@ -25,56 +28,78 @@ const emptyDraft: Draft = { full_name: "", student_code: "", class_name: "", tea
 // Tập ban của thành viên, ban chính đứng đầu (API trả team_ids; dự phòng bằng team_id).
 const teamIdsOf = (member: Member) => member.team_ids ?? (member.team_id ? [member.team_id] : []);
 const bulkStatusLabel: Record<BulkResult["status"], string> = { created: "Đã tạo tài khoản", linked: "Đã gắn tài khoản có sẵn", skipped: "Bỏ qua", error: "Lỗi" };
-const chip = "rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800";
+type Tab = "active" | "noaccount" | "locked";
+const tabs: { value: Tab; label: string; match: (member: Member) => boolean; empty: string }[] = [
+  { value: "active", label: "Đang hoạt động", match: (member) => member.is_active, empty: "Không có ai đang hoạt động" },
+  { value: "noaccount", label: "Chưa có tài khoản", match: (member) => member.is_active && !member.user_id, empty: "Mọi người đang hoạt động đều đã có tài khoản" },
+  { value: "locked", label: "Tạm khóa", match: (member) => !member.is_active, empty: "Không có ai đang tạm khóa" },
+];
+const permissionText = (member: Member) => CLUB_PERMISSIONS.filter((permission) => member.permissions?.includes(permission.code)).map((permission) => permission.label).join(", ");
 
 export function ClubMembersManager() {
   const { id: clubId, isHead, can } = useCurrentAdminClub();
   const canWrite = can("members");
-  const [members, setMembers] = useState<Member[]>([]);
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [data, setData] = useState<{ clubId: string; members: Member[]; teams: Team[] } | null>(null);
+  // Chỉ hiện khung chờ ở lần tải đầu của mỗi CLB; sau đó tải ngầm để danh sách không nhảy.
+  const [failedClub, setFailedClub] = useState("");
+  const loaded = data?.clubId === clubId ? data : null;
+  const members = useMemo(() => loaded?.members ?? [], [loaded]);
+  const teams = loaded?.teams ?? [];
+  const loading = !loaded && failedClub !== clubId;
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [formOpen, setFormOpen] = useState(false);
   // Máy chủ chỉ cho Chủ nhiệm sửa bất kỳ trường nào của dòng Ban chủ nhiệm/Ban chủ chốt (gồm cả chính mình).
   const staffLocked = !isHead && (draft.role === "owner" || draft.role === "admin");
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResults, setBulkResults] = useState<BulkResult[]>([]);
   const [error, setError] = useState("");
+  const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
+  const [importNotice, setImportNotice] = useState("");
+  const [tab, setTab] = useState<Tab>("active");
+  const [pickedTeam, setTeamFilter] = useState("all");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [confirming, setConfirming] = useState<{ kind: "remove"; member: Member } | { kind: "accounts" } | null>(null);
   const dialogRef = useDialog<HTMLDivElement>(() => setConfirming(null), !!confirming);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setFailedClub("");
     const result = await requestJson<{ members: Member[]; teams: Team[] }>(`/api/admin/club-members?clubId=${encodeURIComponent(clubId)}`, undefined, "Không tải được thành viên.");
-    if (!result.ok) setError(result.error);
-    else { setMembers(result.data.members ?? []); setTeams(result.data.teams ?? []); setError(""); }
-    setLoading(false);
+    if (!result.ok) { setError(result.error); setFailedClub(clubId); }
+    else { setData({ clubId, members: result.data.members ?? [], teams: result.data.teams ?? [] }); setError(""); }
   }, [clubId]);
 
   useEffect(() => { void load(); }, [load]);
   // Ban đổi ở "Quản lí ban", thành viên đổi ở Tài khoản/Nhiệm kỳ/Import: tải lại danh sách.
   useReloadOnAdminChange(() => void load());
 
-  const shownMembers = useMemo(() => {
-    const needle = normalizeSearchText(query);
-    if (!needle) return members;
-    return members.filter((member) => [member.full_name, member.student_code, member.email].some((value) => normalizeSearchText(value).includes(needle)));
-  }, [members, query]);
+  // Ban của CLB khác (vừa đổi CLB) hoặc đã xóa thì bỏ lọc.
+  const teamFilter = teams.some((team) => team.id === pickedTeam) ? pickedTeam : "all";
+  const needle = normalizeSearchText(query);
+  const matching = members.filter((member) => (!needle || [member.full_name, member.student_code, member.email].some((value) => normalizeSearchText(value).includes(needle)))
+    && (teamFilter === "all" || teamIdsOf(member).includes(teamFilter))
+    && (roleFilter === "all" || member.role === roleFilter));
+  const currentTab = tabs.find((item) => item.value === tab)!;
+  const shownMembers = matching.filter(currentTab.match);
+  const filtersOn = !!needle || teamFilter !== "all" || roleFilter !== "all";
+  // Bộ lọc không ra ai ở tab này nhưng có ở tab khác thì chỉ đường sang đó.
+  const otherTab = tabs.find((item) => matching.some(item.match));
+  const clearFilters = () => { setQuery(""); setTeamFilter("all"); setRoleFilter("all"); };
+  const teamNames = (member: Member) => teamIdsOf(member).map((id) => teams.find((team) => team.id === id)?.name).filter(Boolean).join(", ");
 
-  function openCreate() { setDraft(emptyDraft); setFormOpen(true); setError(""); setNotice(""); }
+  function openCreate() { setDraft(emptyDraft); setFormOpen(true); setFormError(""); setNotice(""); }
   function openEdit(member: Member) {
     setDraft({ id: member.id, full_name: member.full_name, student_code: member.student_code ?? "", class_name: member.class_name ?? "", team_ids: teamIdsOf(member), initial_team_ids: teamIdsOf(member), role: member.role, is_active: member.is_active, email: member.email ?? "", phone: member.phone ?? "", facebook_url: member.facebook_url ?? "", title: member.title ?? "", permissions: (member.permissions ?? []).filter(isClubPermission) });
-    setFormOpen(true);
+    setFormOpen(true); setFormError("");
   }
   function closeForm() { setFormOpen(false); setDraft(emptyDraft); }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canWrite) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setFormError(""); setNotice("");
     // Chỉ Chủ nhiệm được gửi quyền chức năng; Ban chủ chốt không có quyền này nên bỏ trường đó.
     const { permissions, team_ids: teamIds, initial_team_ids: initialTeamIds, ...rest } = draft;
     // Chỉ gửi tập ban khi thật sự đổi, để không ghi đè ban vừa được thêm ở nơi khác (import, người khác) sau khi mở form.
@@ -85,19 +110,19 @@ export function ClubMembersManager() {
       body: JSON.stringify({ clubId, ...rest, ...(staffLocked || !teamsDirty ? {} : { team_ids: teamIds }), ...(isHead ? { permissions: draft.role === "admin" ? permissions : [] } : {}) }),
     }, "Không lưu được thành viên.");
     setBusy(false);
-    if (!result.ok) { setError(result.error); return; }
+    if (!result.ok) { setFormError(result.error); return; }
     closeForm();
     setNotice(draft.id ? "Đã cập nhật thành viên." : "Đã thêm thành viên vào CLB.");
     notifyMembersChanged();
   }
 
   async function remove(member: Member) {
-    setBusy(true); setError(""); setNotice(""); setConfirming(null);
+    setBusy(true); setFormError(""); setNotice(""); setConfirming(null);
     const result = await requestJson<object>(`/api/admin/club-members?clubId=${encodeURIComponent(clubId)}&id=${encodeURIComponent(member.id)}`, { method: "DELETE" }, "Không xóa được thành viên.");
     setBusy(false);
     // 409: thành viên đã có lịch sử việc, máy chủ không cho xóa. Gợi ý tạm khóa để giữ lịch sử.
-    if (result.status === 409) setError(result.error || "Thành viên đã có lịch sử việc. Hãy tạm khóa (bỏ tick Đang hoạt động) thay vì xóa để giữ lịch sử.");
-    else if (!result.ok) setError(result.error);
+    if (result.status === 409) setFormError(result.error || "Thành viên đã có lịch sử việc. Hãy tạm khóa (bỏ tick Đang hoạt động) thay vì xóa để giữ lịch sử.");
+    else if (!result.ok) setFormError(result.error);
     else { setNotice("Đã xóa thành viên khỏi CLB."); if (draft.id === member.id) closeForm(); notifyMembersChanged(); }
   }
 
@@ -128,7 +153,7 @@ export function ClubMembersManager() {
       <Field label="Chức danh"><input value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} className={inputClass} placeholder="Ví dụ: Trưởng ban Truyền thông" /></Field>
       <Field label="Email"><input type="email" autoComplete="off" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} className={inputClass} placeholder="ten@vi-du.vn" /></Field>
       <Field label="Số điện thoại"><input type="tel" autoComplete="off" value={draft.phone} onChange={(event) => setDraft({ ...draft, phone: event.target.value })} className={inputClass} /></Field>
-      <Field label="Link Facebook" className="sm:col-span-2"><input type="url" autoComplete="off" value={draft.facebook_url} onChange={(event) => setDraft({ ...draft, facebook_url: event.target.value })} className={inputClass} placeholder="https://facebook.com/…" /></Field>
+      <Field label="Link Facebook" className="sm:col-span-2" hint={/^https:\/\//i.test(draft.facebook_url) ? <a href={draft.facebook_url} target="_blank" rel="noopener noreferrer" className="font-medium text-emerald-800 underline">Mở trang Facebook</a> : undefined}><input type="url" autoComplete="off" value={draft.facebook_url} onChange={(event) => setDraft({ ...draft, facebook_url: event.target.value })} className={inputClass} placeholder="https://facebook.com/…" /></Field>
       <fieldset className="min-w-0 text-sm sm:col-span-2"><legend className="font-medium text-zinc-800">Ban ({draft.team_ids.length} đã chọn)</legend>
         <p id="member-teams-hint" className="mt-1 text-xs text-zinc-500">Chọn một hoặc nhiều ban. Ban chính (mặc định là ban chọn đầu tiên) là ban dùng để phân quyền quản lý.</p>
         {teams.length ? <ul aria-describedby="member-teams-hint" className={`mt-2 max-h-52 divide-y divide-zinc-100 overflow-y-auto border-y border-zinc-100 ${staffLocked ? "text-zinc-500" : ""}`}>{teams.map((team) => {
@@ -144,41 +169,78 @@ export function ClubMembersManager() {
       <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={draft.is_active} onChange={(event) => setDraft({ ...draft, is_active: event.target.checked })} className="accent-emerald-700" /> Thành viên đang hoạt động</label>
     </fieldset>
     {!canWrite && <p className="text-xs text-amber-800">Bạn chưa được cấp quyền Quản lý thành viên nên chỉ xem được danh sách.</p>}
-    <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4">
+    <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-zinc-100 bg-white py-4">
+      {formError && <Notice tone="error" className="mb-0! w-full">{formError}</Notice>}
       <Button type="submit" variant="primary" disabled={!canWrite || staffLocked} loading={busy}>{busy ? "Đang lưu…" : draft.id ? "Lưu thay đổi" : "Thêm thành viên"}</Button>
       <Button onClick={closeForm}>Hủy</Button>
       {canRemoveEditing && editing && <Button variant="danger" icon="trash" className="sm:ml-auto" disabled={busy} onClick={() => setConfirming({ kind: "remove", member: editing })}>Xóa thành viên</Button>}
     </div>
   </form>;
 
+  const roleCell = (member: Member) => <>
+    {member.role === "owner" && member.is_head ? <span className="inline-block rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">Chủ nhiệm</span>
+      : <span className={member.role === "member" ? "text-zinc-600" : "font-semibold"}>{roleLabel(member.role)}</span>}
+    {member.role === "admin" && <span className="block text-xs text-zinc-500">{permissionText(member) || "Chưa có quyền"}</span>}
+    {member.title && <span className="block break-words text-xs text-zinc-500">{member.title}</span>}
+  </>;
+  const cell = "px-3 py-3 align-middle";
+
   return <section className="mx-auto max-w-6xl p-5 sm:p-8">
-    <PageHeader title="Thành viên" description="Danh sách chỉ bao gồm thành viên thuộc CLB đang chọn." actions={canWrite && <>
-      <MemberImportDialog clubId={clubId} disabled={loading || busy || bulkBusy} onError={(message) => { setNotice(""); setError(message); }} onImported={(message) => { setError(""); setNotice(message); }} />
+    <PageHeader title="Thành viên" description="Danh sách, ban, vai trò và tài khoản của từng người." actions={canWrite && <>
+      <MemberImportDialog clubId={clubId} disabled={loading || busy || bulkBusy} onError={(message) => { setNotice(""); setError(message); }} onImported={(message) => { setError(""); setImportNotice(message); }} />
       <Button variant="primary" icon="plus" onClick={() => { if (!(formOpen && !draft.id)) openCreate(); }} aria-expanded={formOpen && !draft.id}>Thêm thành viên</Button>
     </>} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {notice && <Notice tone="success">{notice}</Notice>}
-    {canWrite && needAccount.length > 0 && <Notice tone="warning" action={<Button size="sm" disabled={bulkBusy} onClick={() => setConfirming({ kind: "accounts" })}>{bulkBusy ? "Đang tạo tài khoản…" : "Tạo tài khoản cho thành viên có email"}</Button>}>{needAccount.length} thành viên đang hoạt động có email nhưng chưa có tài khoản. Không gửi email; thành viên đăng nhập bằng Google.</Notice>}
-    {bulkResults.length > 0 && <Panel title="Kết quả tạo tài khoản" className="mb-5" padded={false}><ul aria-label="Kết quả tạo tài khoản" className="divide-y divide-zinc-100 text-sm">{bulkResults.map((row) => <li key={row.memberId} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 sm:px-5"><span className="font-medium">{memberName(row.memberId)}</span><span className={row.status === "error" ? "text-rose-700" : row.status === "skipped" ? "text-zinc-500" : "text-emerald-700"}>{bulkStatusLabel[row.status] ?? row.status}{row.message ? ` · ${row.message}` : ""}</span></li>)}</ul></Panel>}
-    <CreatePanel open={formOpen} title={draft.id ? "Cập nhật thành viên" : "Thêm thành viên"} onClose={closeForm}>{memberForm}</CreatePanel>
-    <Panel title={`Thành viên (${shownMembers.length}${shownMembers.length !== members.length ? `/${members.length}` : ""})`} padded={false} actions={<Button variant="ghost" size="sm" icon="refresh" onClick={() => void load()}>Làm mới</Button>}>
-      <div className="relative border-b border-zinc-100 px-4 py-3 sm:px-5">
-        <Icon name="search" className="pointer-events-none absolute left-7 top-1/2 -translate-y-1/2 text-zinc-400 sm:left-8" />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Tìm thành viên" className={`${inputClass} pl-9`} placeholder="Gõ tên, mã sinh viên hoặc email" />
-      </div>
+    {error ? <Toast tone="error" onClose={() => setError("")}>{error}</Toast> : notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
+    {importNotice && <Notice tone="success" action={<Button variant="ghost" size="sm" icon="close" aria-label="Đóng kết quả import" onClick={() => setImportNotice("")} />}>{importNotice}</Notice>}
+    {canWrite && needAccount.length > 0 && <Notice tone="warning" action={<Button size="sm" loading={bulkBusy} onClick={() => setConfirming({ kind: "accounts" })}>{bulkBusy ? "Đang tạo tài khoản…" : `Tạo ${needAccount.length} tài khoản`}</Button>}>{needAccount.length} thành viên có email nhưng chưa có tài khoản. Tạo xong, họ đăng nhập bằng Google.</Notice>}
+    {bulkResults.length > 0 && <Panel title="Kết quả tạo tài khoản" className="mb-4" padded={false} actions={<Button variant="ghost" size="sm" icon="close" aria-label="Đóng kết quả" onClick={() => setBulkResults([])} />}><ul aria-label="Kết quả tạo tài khoản" className="max-h-72 divide-y divide-zinc-100 overflow-y-auto text-sm">{bulkResults.map((row) => <li key={row.memberId} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 sm:px-5"><span className="min-w-0 break-words font-medium">{memberName(row.memberId)}</span><span className={row.status === "error" ? "text-rose-700" : row.status === "skipped" ? "text-zinc-500" : "text-emerald-700"}>{bulkStatusLabel[row.status] ?? row.status}{row.message ? ` · ${row.message}` : ""}</span></li>)}</ul></Panel>}
+    <CreatePanel open={formOpen && !draft.id} title="Thêm thành viên" onClose={closeForm}>{memberForm}</CreatePanel>
+    <EditDrawer open={formOpen && !!draft.id} title={editing?.full_name ?? "Cập nhật thành viên"} onClose={closeForm}>{memberForm}</EditDrawer>
+    <Panel padded={false} className="overflow-hidden">
       {loading ? <div role="status" aria-label="Đang tải thành viên" className="space-y-3 p-4 sm:p-5">{[0, 1, 2, 3].map((index) => <div key={index} className="h-12 animate-pulse rounded-lg bg-zinc-100" />)}</div>
-        : shownMembers.length ? <ul className="divide-y divide-zinc-100">{shownMembers.map((member) => <li key={member.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="min-w-0 text-xs text-zinc-500">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="min-w-0 break-words text-sm font-medium text-zinc-900">{member.full_name}</span>{member.title && <span>{member.title}</span>}
-              {member.role === "owner" ? <>{member.is_head && <span className="rounded-full bg-emerald-700 px-2 py-0.5 font-semibold text-white">Chủ nhiệm</span>}<span className={chip}>Toàn quyền</span></>
-                : member.role === "admin" && ((member.permissions ?? []).filter(isClubPermission).length ? CLUB_PERMISSIONS.filter((permission) => member.permissions?.includes(permission.code)).map((permission) => <span key={permission.code} className={chip}>{permission.label}</span>) : <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600">Chưa có quyền chức năng</span>)}
-              {!member.is_active && <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Đã tạm khóa</span>}</p>
-            <p className="mt-1">{[member.student_code, member.class_name, teamIdsOf(member).map((id) => teams.find((team) => team.id === id)?.name).filter(Boolean).join(", "), roleLabel(member.role)].filter(Boolean).join(" · ")}</p>
-            <p className="mt-0.5 break-words">{[member.email, member.phone].filter(Boolean).join(" · ")}{member.facebook_url && /^https:\/\//i.test(member.facebook_url) && <>{member.email || member.phone ? " · " : ""}<a href={member.facebook_url} target="_blank" rel="noopener noreferrer" className="font-medium text-emerald-800 underline">Facebook</a></>}{(member.email || member.phone || member.facebook_url) ? " · " : ""}{member.user_id ? <span className="text-emerald-700">Đã gán tài khoản</span> : <span className="text-zinc-500">Chưa gán tài khoản</span>}</p>
+        : !loaded ? <EmptyState title="Chưa tải được danh sách" description="Kiểm tra mạng rồi thử lại." action={<Button icon="refresh" onClick={() => void load()}>Tải lại</Button>} />
+        : !members.length ? <EmptyState title="CLB chưa có thành viên" description="Thêm từng người hoặc import từ file Excel." action={canWrite ? <Button icon="plus" onClick={openCreate}>Thêm thành viên</Button> : undefined} />
+        : <>
+          <div className="flex items-center justify-between gap-2 border-b border-zinc-100 pr-2">
+            <div className="min-w-0"><FilterTabs label="Lọc theo tình trạng" value={tab} onChange={setTab} options={tabs.map((item) => ({ value: item.value, label: item.label, count: matching.filter(item.match).length }))} /></div>
+            <Button variant="ghost" size="sm" icon="refresh" aria-label="Tải lại danh sách" title="Tải lại" onClick={() => void load()} />
           </div>
-          {canWrite && <Button variant="secondary" size="sm" icon="edit" className="self-start sm:self-center" aria-label={`Sửa ${member.full_name}`} onClick={() => openEdit(member)}>Sửa</Button>}
-        </li>)}</ul>
-        : <EmptyState title={members.length ? "Không có thành viên khớp với từ khóa." : "CLB chưa có thành viên."} action={!members.length && canWrite ? <Button variant="primary" icon="plus" onClick={openCreate}>Thêm thành viên</Button> : undefined} />}
+          <div className="grid grid-cols-2 gap-2 border-b border-zinc-100 px-4 py-3 sm:px-5 lg:grid-cols-[minmax(0,1fr)_11rem_10rem]">
+            <div className="relative col-span-2 lg:col-span-1">
+              <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Tìm thành viên" className={`${inputClass} min-h-11 pl-9! md:min-h-0`} placeholder="Tìm theo tên, MSSV hoặc email" />
+            </div>
+            <select aria-label="Lọc theo ban" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className={`${inputClass} min-h-11 md:min-h-0`}><option value="all">Mọi ban</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select>
+            <select aria-label="Lọc theo vai trò" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} className={`${inputClass} min-h-11 md:min-h-0`}><option value="all">Mọi vai trò</option>{Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          </div>
+          {shownMembers.length ? <table className="w-full table-fixed text-left text-sm">
+            <thead className="border-b border-zinc-100 bg-zinc-50 text-xs text-zinc-600 max-md:sr-only">
+              <tr>
+                <th scope="col" className="py-2 pl-5 pr-3 font-semibold">Thành viên</th>
+                <th scope="col" className="hidden w-28 px-3 font-semibold lg:table-cell">MSSV</th>
+                <th scope="col" className="hidden w-32 px-3 font-semibold lg:table-cell xl:w-48">Ban</th>
+                <th scope="col" className="hidden w-36 px-3 font-semibold md:table-cell xl:w-48">Vai trò và quyền</th>
+                <th scope="col" className="hidden w-24 px-3 font-semibold md:table-cell">Tài khoản</th>
+                <th scope="col" className="w-16"><span className="sr-only">Sửa</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">{shownMembers.map((member) => <tr key={member.id} className="hover:bg-zinc-50">
+              <td className="py-3 pl-4 pr-3 align-middle sm:pl-5">
+                <span className="block break-words font-semibold text-zinc-900">{member.full_name}</span>
+                <span className="block truncate text-xs text-zinc-500" title={member.email ?? undefined}>{member.email || "Chưa có email"}</span>
+                <span className="block break-words text-xs text-zinc-600 lg:hidden">{[member.student_code, teamNames(member)].filter(Boolean).join(" · ")}</span>
+                <span className="block break-words text-xs text-zinc-600 md:hidden">{member.role === "owner" && member.is_head ? "Chủ nhiệm" : roleLabel(member.role)}{!member.user_id && <span className="font-medium text-amber-800"> · Chưa có tài khoản</span>}</span>
+              </td>
+              <td className={`${cell} hidden break-words tabular-nums text-zinc-700 lg:table-cell`}>{member.student_code || "—"}</td>
+              <td className={`${cell} hidden break-words text-zinc-700 lg:table-cell`}>{teamNames(member) || "—"}</td>
+              <td className={`${cell} hidden md:table-cell`}>{roleCell(member)}</td>
+              <td className={`${cell} hidden md:table-cell`}>{member.user_id ? <span className="inline-flex items-center gap-1 whitespace-nowrap text-emerald-800"><Icon name="check" size={14} />Đã có</span> : <span className="whitespace-nowrap font-medium text-amber-800">Chưa có</span>}</td>
+              <td className="w-16 pr-2 text-right align-middle">{canWrite && <Button variant="ghost" icon="edit" aria-label={`Sửa ${member.full_name}`} title="Sửa" onClick={() => openEdit(member)} />}</td>
+            </tr>)}</tbody>
+          </table>
+          : filtersOn ? <EmptyState title={otherTab ? `Không có ai khớp ở mục “${currentTab.label}”` : "Không tìm thấy thành viên nào"} description={otherTab ? undefined : "Thử từ khóa khác hoặc bỏ lọc."} action={<span className="flex flex-wrap justify-center gap-2">{otherTab && <Button onClick={() => setTab(otherTab.value)}>Xem mục “{otherTab.label}”</Button>}<Button variant="ghost" onClick={clearFilters}>Bỏ bộ lọc</Button></span>} />
+          : <EmptyState title={currentTab.empty} />}
+        </>}
     </Panel>
     {confirming && <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4">
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="members-confirm-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl outline-none">

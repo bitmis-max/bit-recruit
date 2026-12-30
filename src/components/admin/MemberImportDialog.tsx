@@ -96,7 +96,7 @@ export function MemberImportDialog({ clubId, disabled = false, onError, onImport
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>Vai trò và quyền không lấy từ file; cấp ở mục Nhiệm kỳ. Người thuộc Ban chủ nhiệm/Ban chủ chốt chỉ được cập nhật khi Chủ nhiệm import.</li>
               <li>Trùng Mã sinh viên (hoặc email nếu không có Mã sinh viên) với người đã có trong CLB thì cập nhật người đó. Ô trống trong file không xóa dữ liệu cũ.</li>
-              <li>Tên ban phải đúng như trên web, ban chưa có thì tạo trước ở mục Quản lí ban.</li>
+              <li>Tên ban phải đúng như trên web, ban chưa có thì tạo trước ở mục Ban.</li>
               <li>Số dòng được tính không kể dòng tiêu đề, tối đa 1000 dòng. Lỗi ở một dòng thì cả file không được ghi.</li>
             </ul>
           </details>

@@ -3,34 +3,32 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { getSupabaseClient } from "../../../lib/supabase/client";
+import { dueGroupLabel, dueLabel, fromDueInput, groupByDue, shortDue, type DueGroup } from "../../../lib/tasks/board";
 import { friendlyError } from "../../../lib/ui/friendly-error";
 import { useCurrentAdminClub } from "../AdminClubContext";
 import { facebookUrlPattern } from "../roles";
-import { useReloadOnAdminChange } from "../adminClient";
+import { TASKS_CHANGED, useReloadOnAdminChange } from "../adminClient";
 import { useDialog } from "../useDialog";
+import { Badge } from "../ui/Badge";
 import { Button, ButtonLink } from "../ui/Button";
 import { CreatePanel } from "../ui/CreatePanel";
 import { EmptyState } from "../ui/EmptyState";
 import { Field, inputClass } from "../ui/Field";
+import { FilterTabs } from "../ui/FilterTabs";
 import { Icon } from "../ui/Icon";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { Panel } from "../ui/Panel";
+import { Toast } from "../ui/Toast";
+import { TaskDetail, type TaskChanges } from "./TaskDetail";
+import { kindLabel, type Assignee, type AssigneeStatus, type Member, type Task, type TaskKind } from "./types";
 
-type AssigneeStatus = "pending" | "done" | "missed";
-type Assignee = { member_id: string; status: AssigneeStatus; note: string | null; completed_at: string | null };
-type TaskKind = "general" | "engagement" | "avatar";
-type Task = { id: string; title: string; description: string | null; due_at: string; status: "open" | "closed"; kind: TaskKind; post_url: string | null; frame_id: string | null; task_assignees: Assignee[] };
-type Member = { id: string; full_name: string; team_id: string | null; is_active: boolean };
 type Team = { id: string; name: string };
 type Frame = { id: string; name: string };
 type LoadedData = { clubId: string; tasks: Task[]; members: Member[]; memberTeams: Map<string, Set<string>>; teams: Team[]; frames: Frame[]; loadedAt: number; error: string };
 type Sender = { clubId: string; configured: boolean; isMe: boolean; senderName: string | null; error: string };
-type Draft = { status: AssigneeStatus; note: string };
 
-const statusLabel: Record<AssigneeStatus, string> = { pending: "Chờ", done: "Xong", missed: "Chưa hoàn thành" };
-const statusClass: Record<AssigneeStatus, string> = { pending: "bg-amber-50 text-amber-800", done: "bg-emerald-50 text-emerald-800", missed: "bg-rose-50 text-rose-800" };
-const kindLabel: Record<TaskKind, string> = { general: "Việc thường", engagement: "Tương tác bài viết", avatar: "Thay avatar" };
+const groupTone: Record<DueGroup, "danger" | "warning" | "neutral"> = { overdue: "danger", soon: "warning", later: "neutral" };
 const emptyForm = { title: "", description: "", due: "", teamId: "", kind: "general" as TaskKind, postUrl: "", frameId: "", allMembers: false };
 
 async function callApi<T>(url: string, init?: RequestInit): Promise<{ data?: T; error?: string }> {
@@ -43,8 +41,6 @@ async function callApi<T>(url: string, init?: RequestInit): Promise<{ data?: T; 
     return { error: "Không kết nối được máy chủ." };
   }
 }
-
-const formatDateTime = (value: string) => new Date(value).toLocaleString("vi-VN");
 
 export function TasksManager() {
   const supabase = getSupabaseClient();
@@ -62,7 +58,6 @@ export function TasksManager() {
   const [form, setForm] = useState(emptyForm);
   const [memberIds, setMemberIds] = useState<string[]>([]);
   const [memberQuery, setMemberQuery] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState("");
   const [confirmTask, setConfirmTask] = useState<Task | null>(null);
   const [error, setError] = useState("");
@@ -74,7 +69,7 @@ export function TasksManager() {
     let active = true;
     (async () => {
       const [taskResult, memberResult, teamResult, frameResult] = await Promise.all([
-        supabase.from("tasks").select("id,title,description,due_at,status,kind,post_url,frame_id,task_assignees(member_id,status,note,completed_at)").eq("club_id", clubId).order("due_at", { ascending: true }),
+        supabase.from("tasks").select("id,title,description,due_at,status,kind,team_id,post_url,frame_id,task_assignees(member_id,status,note,completed_at)").eq("club_id", clubId).order("due_at", { ascending: true }),
         // Nhúng club_member_teams để biết đủ các ban của từng người (không chỉ ban chính).
         supabase.from("club_members").select("id,full_name,team_id,is_active,club_member_teams(team_id)").eq("club_id", clubId).order("full_name"),
         supabase.from("teams").select("id,name").eq("club_id", clubId).order("name"),
@@ -116,9 +111,6 @@ export function TasksManager() {
   const frames = useMemo(() => loaded?.frames ?? [], [loaded]);
   const loadedAt = loaded?.loadedAt ?? 0;
   const memberById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members]);
-  const openCount = tasks.filter((task) => task.status === "open").length;
-  const closedCount = tasks.length - openCount;
-  const visible = useMemo(() => tasks.filter((task) => task.status === filter).sort((a, b) => filter === "open" ? a.due_at.localeCompare(b.due_at) : b.due_at.localeCompare(a.due_at)), [tasks, filter]);
   // Ban chủ chốt chỉ giao việc trong ban của mình; Ban chủ nhiệm giao cho mọi ban.
   const canAssign = isOwner || !!teamId;
   const assignableTeams = isOwner ? teams : teams.filter((team) => team.id === teamId);
@@ -126,15 +118,14 @@ export function TasksManager() {
   const activeMembers = members.filter((member) => member.is_active && (isOwner || (!!teamId && !!memberTeams.get(member.id)?.has(teamId))));
   const query = memberQuery.trim().toLowerCase();
   const shownMembers = query ? activeMembers.filter((member) => member.full_name.toLowerCase().includes(query)) : activeMembers;
-  const isOverdue = (task: Task) => task.status === "open" && Date.parse(task.due_at) < loadedAt;
-  const reload = () => setReloadKey((key) => key + 1);
+  const reload = () => { setReloadKey((key) => key + 1); window.dispatchEvent(new Event(TASKS_CHANGED)); };
   const resetMessages = () => { setError(""); setNotice(""); };
 
   async function createTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || !canWrite || !canAssign) return;
-    const due = new Date(form.due);
-    if (Number.isNaN(due.getTime())) { setError("Hãy chọn hạn chót hợp lệ."); return; }
+    const due = fromDueInput(form.due);
+    if (!due) { setError("Hãy chọn hạn chót hợp lệ."); return; }
     const allMembers = form.allMembers && canAllMembers;
     if (!allMembers && !memberIds.length && !form.teamId) { setError("Hãy chọn ít nhất một người nhận hoặc một ban."); return; }
     const postUrl = form.postUrl.trim();
@@ -142,7 +133,7 @@ export function TasksManager() {
     setBusy("create"); resetMessages();
     const { data: newId, error: rpcError } = await supabase.rpc("create_task", {
       p_club_id: clubId, p_title: form.title.trim(), p_description: form.description.trim() || null,
-      p_due_at: due.toISOString(), p_member_ids: memberIds, p_team_id: form.teamId || null,
+      p_due_at: due, p_member_ids: memberIds, p_team_id: form.teamId || null,
       p_kind: form.kind, p_post_url: form.kind === "engagement" ? postUrl : null, p_frame_id: form.kind === "avatar" ? form.frameId || null : null, p_all_members: allMembers,
     });
     setBusy("");
@@ -157,17 +148,28 @@ export function TasksManager() {
     setMemberIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   }
 
-  async function saveAssignee(task: Task, row: Assignee) {
-    const draft = drafts[`${task.id}:${row.member_id}`];
-    if (!supabase || !draft) return;
+  async function saveAssignee(task: Task, row: Assignee, changes: { status?: AssigneeStatus; note?: string | null }) {
+    if (!supabase) return false;
     setBusy(`assignee:${row.member_id}`); resetMessages();
-    const { data: updated, error: updateError } = await supabase.from("task_assignees").update({ status: draft.status, note: draft.note.trim() || null }).eq("task_id", task.id).eq("member_id", row.member_id).select("member_id");
+    const { data: updated, error: updateError } = await supabase.from("task_assignees").update(changes).eq("task_id", task.id).eq("member_id", row.member_id).select("member_id");
     setBusy("");
-    if (updateError) { setError(friendlyError(updateError, "Không cập nhật được trạng thái người nhận.")); return; }
-    if (!updated?.length) { setError("Không cập nhật được: bạn không có quyền hoặc người nhận không còn trong việc này."); return; }
-    setDrafts((current) => { const next = { ...current }; delete next[`${task.id}:${row.member_id}`]; return next; });
-    setNotice("Đã cập nhật trạng thái người nhận.");
+    if (updateError) { setError(friendlyError(updateError, "Không cập nhật được trạng thái người nhận.")); return false; }
+    if (!updated?.length) { setError("Không cập nhật được: bạn không có quyền hoặc người nhận không còn trong việc này."); return false; }
+    setNotice("Đã cập nhật người nhận.");
     reload();
+    return true;
+  }
+
+  async function editTask(task: Task, changes: TaskChanges) {
+    if (!supabase) return false;
+    setBusy("edit"); resetMessages();
+    const { data: updated, error: updateError } = await supabase.from("tasks").update(changes).eq("id", task.id).select("id");
+    setBusy("");
+    if (updateError) { setError(friendlyError(updateError, "Không lưu được việc. Vui lòng thử lại.")); return false; }
+    if (!updated?.length) { setError("Không lưu được: bạn không có quyền hoặc việc không còn tồn tại."); return false; }
+    setNotice("Đã lưu thay đổi.");
+    reload();
+    return true;
   }
 
   async function setTaskStatus(task: Task, status: "open" | "closed") {
@@ -192,8 +194,12 @@ export function TasksManager() {
     reload();
   }
 
+  // Người máy chủ sẽ nhắc: còn chờ và đang hoạt động.
+  const waiting = (task: Task) => task.task_assignees.filter((row) => row.status === "pending" && memberById.get(row.member_id)?.is_active).length;
+
   async function remindNow(task: Task) {
-    setBusy("remind"); resetMessages();
+    if (!window.confirm(`Gửi mail nhắc việc “${task.title}” cho ${waiting(task)} người chưa xong?`)) return;
+    setBusy(`remind:${task.id}`); resetMessages();
     const result = await callApi<{ sent: number; failed: number; noEmail: number }>("/api/admin/tasks/remind", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clubId, taskId: task.id }) });
     setBusy("");
     if (result.error || !result.data) { setError(result.error ?? "Không gửi được mail nhắc."); return; }
@@ -224,7 +230,7 @@ export function TasksManager() {
         <Field label="Mô tả"><textarea rows={3} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} className={inputClass} placeholder="Yêu cầu chi tiết (không bắt buộc)" /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Loại việc"><select value={form.kind} onChange={(event) => { const kind = event.target.value as TaskKind; setForm({ ...form, kind, allMembers: form.allMembers && (isOwner || (can("facebook") && kind !== "general")) }); }} className={inputClass}>{(Object.keys(kindLabel) as TaskKind[]).map((value) => <option key={value} value={value}>{kindLabel[value]}</option>)}</select></Field>
-          <Field label="Hạn chót"><input required type="datetime-local" value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={inputClass} /></Field>
+          <Field label="Hạn chót (giờ Việt Nam)"><input required type="datetime-local" value={form.due} onChange={(event) => setForm({ ...form, due: event.target.value })} className={inputClass} /></Field>
         </div>
         {form.kind === "engagement" && <Field label="Link bài viết Facebook" hint="Thành viên react hoặc bình luận bài này. Sau đó dùng bookmarklet để đối chiếu."><input required type="url" value={form.postUrl} onChange={(event) => setForm({ ...form, postUrl: event.target.value })} className={inputClass} placeholder="https://facebook.com/..." /></Field>}
         {form.kind === "avatar" && <Field label="Khung avatar" hint={frames.length ? "Khung được chọn sẽ hiện nút “Tạo avatar khung” ở trang cá nhân của người nhận." : <>CLB chưa có khung nào. <Link href="/manage-clubs/frames" className="font-medium text-emerald-800 underline">Tải khung lên ở mục Khung avatar</Link>.</>}><select value={form.frameId} onChange={(event) => setForm({ ...form, frameId: event.target.value })} className={inputClass}><option value="">Chưa chọn khung</option>{frames.map((frame) => <option key={frame.id} value={frame.id}>{frame.name}</option>)}</select></Field>}
@@ -242,78 +248,85 @@ export function TasksManager() {
     </div>
   </form>;
 
+  const openTasks = tasks.filter((task) => task.status === "open");
+  const closedTasks = tasks.filter((task) => task.status === "closed").sort((a, b) => b.due_at.localeCompare(a.due_at));
+  const groups: { key: DueGroup | "closed"; tasks: Task[] }[] = filter === "open" ? groupByDue(openTasks, loadedAt) : closedTasks.length ? [{ key: "closed", tasks: closedTasks }] : [];
+
+  const remindButton = (task: Task) => {
+    const count = waiting(task);
+    if (!count) return null;
+    return <Button size="sm" icon="mail" loading={busy === `remind:${task.id}`} disabled={!canRemind || busy.startsWith("remind:")} title={canRemind ? undefined : "Chưa chọn Gmail gửi nhắc"} aria-label={`Nhắc ${count} người: ${task.title}`} onClick={() => void remindNow(task)}>{busy === `remind:${task.id}` ? "Đang gửi…" : `Nhắc ${count} người`}</Button>;
+  };
+
+  // Đang mở ô sửa việc hoặc ghi chú: hỏi trước khi thu gọn, vì nội dung đang gõ sẽ mất.
+  const canLeaveDetail = () => !document.getElementById(`task-detail-${selectedId}`)?.querySelector("form") || window.confirm("Bạn đang sửa dở và chưa lưu. Bỏ nội dung đang nhập?");
+
+  function taskRow(task: Task, group: DueGroup | "closed") {
+    const total = task.task_assignees.length;
+    const done = task.task_assignees.filter((row) => row.status === "done").length;
+    const expanded = task.id === selectedId;
+    const detailId = `task-detail-${task.id}`;
+    const scope = task.team_id ? teams.find((team) => team.id === task.team_id)?.name ?? "Ban đã xóa" : "Cấp CLB";
+    const overdue = group === "overdue";
+    const action = task.kind !== "general" ? <ButtonLink href="/manage-clubs/scan" size="sm" icon="external" aria-label={`Đối chiếu: ${task.title}`}>Đối chiếu</ButtonLink> : task.status === "open" ? remindButton(task) : null;
+    return <li key={task.id} className={expanded ? "bg-zinc-50/70" : ""}>
+      {/* Cả dòng bấm được: nút mũi tên phủ lớp bấm lên dòng, nút hành động nằm trên lớp đó. */}
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 hover:bg-zinc-50 sm:px-5 lg:grid-cols-[minmax(0,1fr)_8.5rem_8rem_9rem_2rem]">
+        <div className="min-w-0">
+          <p className="break-words text-sm font-semibold text-zinc-900">{task.title}</p>
+          <p className="break-words text-xs text-zinc-500">{scope}{task.kind !== "general" && ` · ${kindLabel[task.kind]}`}</p>
+        </div>
+        <button type="button" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} aria-label={`Chi tiết việc ${task.title}`} onClick={() => { if (canLeaveDetail()) setSelectedId(expanded ? "" : task.id); }} className="flex size-10 items-center justify-center justify-self-end rounded-lg text-zinc-500 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-emerald-600 lg:order-last lg:size-8">
+          <Icon name="chevron-down" className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
+        </button>
+        <p className={`text-[13px] tabular-nums ${overdue ? "font-semibold text-rose-700" : "text-zinc-600"}`}>{group === "closed" ? `Hạn ${shortDue(task.due_at, loadedAt)}` : dueLabel(task.due_at, loadedAt)}</p>
+        <div className="w-28 justify-self-end lg:w-auto lg:justify-self-stretch">
+          <p className="text-xs tabular-nums text-zinc-600">{done}/{total} người xong</p>
+          <div aria-hidden="true" className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-200"><div className="h-full bg-emerald-700" style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
+        </div>
+        <div className={`relative col-span-2 justify-end lg:col-span-1 ${action ? "flex" : "hidden lg:flex"}`}>{action}</div>
+      </div>
+      {expanded && <div id={detailId} className="border-t border-zinc-100 px-4 py-4 sm:px-5">
+        <TaskDetail task={task} frameName={frames.find((frame) => frame.id === task.frame_id)?.name ?? null} memberById={memberById} busy={busy}
+          extraActions={task.kind !== "general" && task.status === "open" && remindButton(task)}
+          onEdit={(changes) => editTask(task, changes)} onStatus={() => void setTaskStatus(task, task.status === "open" ? "closed" : "open")}
+          onDelete={() => setConfirmTask(task)} onAssignee={(row, changes) => saveAssignee(task, row, changes)} />
+      </div>}
+    </li>;
+  }
+
+  const senderText = !senderState ? "Đang kiểm tra Gmail gửi nhắc…" : senderState.error ? `Không đọc được Gmail gửi nhắc: ${senderState.error}` : senderState.configured ? null : "Chưa chọn Gmail gửi nhắc nên chưa gửi được mail nhắc.";
+
   return <section className="mx-auto max-w-6xl p-5 sm:p-8">
-    <PageHeader title="Giao việc" description="Giao việc có hạn chót cho thành viên hoặc cả ban. Thành viên tự đánh dấu xong ở trang cá nhân, hệ thống gửi mail nhắc khi sắp hoặc đã quá hạn." actions={showCreate && <Button variant="primary" icon="plus" onClick={() => { if (creating) return; setCreating(true); resetMessages(); }} aria-expanded={creating}>Giao việc</Button>} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {notice && <Notice tone="success">{notice}</Notice>}
+    <PageHeader title="Giao việc" description="Việc gấp nằm trên cùng. Mở một việc để xem từng người, sửa hạn hoặc đóng việc." actions={showCreate && <Button variant="primary" icon="plus" onClick={() => { if (creating) return; setCreating(true); resetMessages(); }} aria-expanded={creating}>Giao việc</Button>} />
+    {error ? <Toast tone="error" onClose={() => setError("")}>{error}</Toast> : notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
     {!supabase && <Notice tone="warning">Thiếu cấu hình Supabase.</Notice>}
     {!canWrite && <Notice tone="warning">Chỉ Ban chủ nhiệm và Ban chủ chốt được giao việc.</Notice>}
     {loaded?.error && <Notice tone="error">{loaded.error}</Notice>}
-
-    {canWrite && !canMail && <Notice tone="warning">Bạn chưa được cấp quyền Gửi mail nên không chọn được Gmail gửi nhắc việc. Nếu CLB đã chọn Gmail, bạn vẫn gửi nhắc được cho việc của mình.</Notice>}
     {canWrite && !canAssign && <Notice tone="warning">Bạn chưa thuộc ban nào nên chưa giao việc được. Hãy nhờ Chủ nhiệm xếp bạn vào một ban.</Notice>}
-    {canWrite && canMail && <Notice tone={senderState && !senderState.error && !senderState.configured ? "warning" : "info"} className="break-words">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="min-w-0 grow basis-72"><span className="font-medium">Gmail gửi nhắc việc:</span> {!senderState ? "Đang kiểm tra…" : senderState.error ? `Không đọc được trạng thái: ${senderState.error}` : senderState.configured ? `Mail nhắc được gửi từ Gmail của ${senderState.isMe ? "bạn" : senderState.senderName ?? "một thành viên quản trị"}.` : "Chưa chọn Gmail gửi nhắc nên hệ thống chưa gửi mail nhắc."} <Link href="/manage-clubs/mail" className="font-medium text-emerald-800 underline">Kết nối Gmail ở mục Gửi mail</Link></p>
-        {!senderState?.isMe && <Button size="sm" loading={busy === "sender" || !senderState} onClick={() => void connectMyGmail()}>{busy === "sender" ? "Đang lưu…" : "Dùng Gmail của tôi để gửi nhắc"}</Button>}
-      </div>
-    </Notice>}
+
+    {canWrite && <div className="mb-4 flex items-start gap-2 text-[13px] text-zinc-600">
+      <Icon name="mail" className={`mt-0.5 shrink-0 ${canMail && senderState && !senderState.configured ? "text-amber-700" : "text-emerald-700"}`} />
+      {canMail ? <p role="status" className="min-w-0 break-words">
+        {senderText ? <span className={senderState ? "text-amber-800" : ""}>{senderText}</span> : <>Mail nhắc gửi từ Gmail của <span className="font-semibold text-zinc-900">{senderState?.isMe ? "bạn" : senderState?.senderName ?? "một thành viên quản trị"}</span>, 8 giờ sáng mỗi ngày.</>}
+        {senderState && !senderState.isMe && <> <button type="button" disabled={busy === "sender"} onClick={() => void connectMyGmail()} className="font-semibold text-emerald-800 underline-offset-2 hover:underline disabled:opacity-50">{busy === "sender" ? "Đang lưu…" : "Dùng Gmail của tôi"}</button></>}
+        {senderState && <> · <Link href="/manage-clubs/mail" className="font-semibold text-emerald-800 underline-offset-2 hover:underline">Kết nối Gmail</Link></>}
+      </p> : <p className="min-w-0">Bạn chưa có quyền Gửi mail nên không chọn được Gmail gửi nhắc. Nếu CLB đã chọn, bạn vẫn nhắc được việc của mình.</p>}
+    </div>}
 
     {showCreate && <CreatePanel open={creating} title="Giao việc mới" onClose={() => setCreating(false)}>{createForm}</CreatePanel>}
 
-    {canWrite && supabase && <Panel title="Danh sách việc" padded={false} actions={<Button variant="ghost" size="sm" icon="refresh" onClick={reload}>Làm mới</Button>}>
-      <div role="group" aria-label="Lọc việc" className="flex gap-1 border-b border-zinc-100 px-3 py-2">{([["open", `Đang mở (${openCount})`], ["closed", `Đã đóng (${closedCount})`]] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`rounded-lg px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 ${filter === value ? "bg-emerald-50 text-emerald-900" : "text-zinc-600 hover:bg-zinc-100"}`}>{label}</button>)}</div>
-      {loading ? <div role="status" aria-label="Đang tải việc" className="space-y-2 p-4">{[0, 1, 2].map((item) => <div key={item} className="h-12 animate-pulse rounded-lg bg-zinc-100" />)}</div>
-        : visible.length ? <ul className="divide-y divide-zinc-100">{visible.map((task) => {
-          const done = task.task_assignees.filter((row) => row.status === "done").length;
-          const expanded = task.id === selectedId;
-          const detailId = `task-detail-${task.id}`;
-          return <li key={task.id} className={expanded ? "bg-zinc-50/70" : ""}>
-            <button type="button" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined} onClick={() => setSelectedId(expanded ? "" : task.id)} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600 sm:px-5">
-              <span className="min-w-0 flex-1">
-                <span className="block break-words text-sm font-medium text-zinc-900">{task.title}{task.kind !== "general" && <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700">{kindLabel[task.kind]}</span>}</span>
-                <span className="mt-0.5 block text-xs text-zinc-500">Hạn {formatDateTime(task.due_at)} · {done}/{task.task_assignees.length} người xong</span>
-              </span>
-              {isOverdue(task) && <span className="shrink-0 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-800">Quá hạn</span>}
-              <Icon name="chevron-down" className={`mt-0.5 shrink-0 text-zinc-400 transition-transform ${expanded ? "rotate-180" : ""}`} />
-            </button>
-            {expanded && <div id={detailId} className="border-t border-zinc-100 px-4 py-4 sm:px-5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${task.status === "open" ? "bg-emerald-50 text-emerald-800" : "bg-zinc-100 text-zinc-600"}`}>{task.status === "open" ? "Đang mở" : "Đã đóng"}</span>
-              </div>
-              {task.kind === "engagement" && task.post_url && <p className="mt-2 break-all text-sm">{task.post_url.startsWith("https://") ? <a href={task.post_url} target="_blank" rel="noopener noreferrer" className="font-medium text-emerald-800 underline">{task.post_url}</a> : task.post_url}</p>}
-              {task.kind === "avatar" && <p className="mt-2 break-words text-sm text-zinc-700">{task.frame_id ? `Khung: ${frames.find((frame) => frame.id === task.frame_id)?.name ?? "Không đọc được tên khung"}` : "Chưa gắn khung."}</p>}
-              {task.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-zinc-700">{task.description}</p>}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Button size="sm" icon="mail" loading={busy === "remind"} disabled={task.status !== "open" || !canRemind || !task.task_assignees.some((row) => row.status === "pending")} onClick={() => void remindNow(task)}>{busy === "remind" ? "Đang gửi…" : "Gửi nhắc ngay"}</Button>
-                {task.kind !== "general" && <ButtonLink href="/manage-clubs/scan" size="sm">Đối chiếu bằng bookmarklet</ButtonLink>}
-                <Button size="sm" disabled={busy === "status"} onClick={() => void setTaskStatus(task, task.status === "open" ? "closed" : "open")}>{task.status === "open" ? "Đóng việc" : "Mở lại việc"}</Button>
-              </div>
-              {!canRemind && <p className="mt-2 text-xs text-amber-800">Hãy chọn Gmail gửi nhắc ở dòng Gmail phía trên trước khi gửi nhắc.</p>}
-
-              <h3 className="mt-5 text-sm font-semibold text-zinc-900">Người nhận ({task.task_assignees.length})</h3>
-              {task.task_assignees.length ? <ul className="mt-1 divide-y divide-zinc-200/70">{[...task.task_assignees].sort((a, b) => (memberById.get(a.member_id)?.full_name ?? "").localeCompare(memberById.get(b.member_id)?.full_name ?? "", "vi")).map((row) => {
-                const key = `${task.id}:${row.member_id}`;
-                const draft = drafts[key] ?? { status: row.status, note: row.note ?? "" };
-                const member = memberById.get(row.member_id);
-                const name = member?.full_name ?? "Thành viên đã xóa";
-                const dirty = !!drafts[key] && (draft.status !== row.status || draft.note.trim() !== (row.note ?? ""));
-                return <li key={row.member_id} className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_160px_minmax(0,1.2fr)_auto] md:items-center md:gap-3">
-                  <div className="min-w-0">
-                    <p className="break-words text-sm font-medium">{name}{member && !member.is_active && <span className="ml-2 text-xs font-normal text-zinc-500">Ngừng hoạt động</span>} <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold ${statusClass[row.status]}`}>{statusLabel[row.status]}</span></p>
-                    {row.completed_at && <p className="mt-0.5 text-xs text-zinc-500">Hoàn thành lúc {formatDateTime(row.completed_at)}{Date.parse(row.completed_at) > Date.parse(task.due_at) ? " (trễ hạn)" : ""}</p>}
-                  </div>
-                  <select aria-label={`Trạng thái của ${name}`} value={draft.status} onChange={(event) => setDrafts({ ...drafts, [key]: { ...draft, status: event.target.value as AssigneeStatus } })} className={inputClass}>{(Object.keys(statusLabel) as AssigneeStatus[]).map((value) => <option key={value} value={value}>{statusLabel[value]}</option>)}</select>
-                  <input aria-label={`Ghi chú của Ban chủ chốt cho ${name}`} value={draft.note} onChange={(event) => setDrafts({ ...drafts, [key]: { ...draft, note: event.target.value } })} className={inputClass} placeholder="Ghi chú (không bắt buộc)" />
-                  <Button disabled={!dirty} loading={busy === `assignee:${row.member_id}`} onClick={() => void saveAssignee(task, row)}>{busy === `assignee:${row.member_id}` ? "Đang lưu…" : "Lưu"}</Button>
-                </li>;
-              })}</ul> : <p className="mt-2 text-sm text-zinc-500">Việc này chưa có người nhận.</p>}
-
-              <div className="mt-4 flex justify-end border-t border-zinc-200/70 pt-3"><Button variant="danger" size="sm" icon="trash" disabled={busy === "delete"} onClick={() => setConfirmTask(task)}>Xóa việc</Button></div>
-            </div>}
-          </li>;
-        })}</ul>
-        : <EmptyState title={tasks.length ? (filter === "open" ? "Chưa có việc nào đang mở" : "Chưa có việc nào đã đóng") : "Chưa có việc nào"} description={tasks.length ? undefined : "Giao việc đầu tiên cho thành viên hoặc cả ban."} action={!tasks.length && showCreate && <Button variant="primary" icon="plus" onClick={() => setCreating(true)} disabled={creating}>Giao việc</Button>} />}
+    {canWrite && supabase && <Panel padded={false} className="overflow-hidden">
+      <div className="flex items-center justify-between gap-2 pr-2">
+        <FilterTabs label="Lọc việc" value={filter} onChange={(value) => { if (canLeaveDetail()) setFilter(value); }} options={[{ value: "open", label: "Đang mở", count: loaded ? openTasks.length : undefined }, { value: "closed", label: "Đã đóng", count: loaded ? closedTasks.length : undefined }]} />
+        <Button variant="ghost" size="sm" icon="refresh" aria-label="Tải lại danh sách việc" title="Tải lại" onClick={reload} />
+      </div>
+      {loading ? <div role="status" aria-label="Đang tải việc" className="space-y-2 border-t border-zinc-100 p-4">{[0, 1, 2].map((item) => <div key={item} className="h-12 animate-pulse rounded-lg bg-zinc-100" />)}</div>
+        : groups.length ? groups.map((group) => <div key={group.key}>
+          {group.key !== "closed" && <h2 className="flex items-center gap-2 border-t border-zinc-100 bg-zinc-50 px-4 py-2 text-[13px] font-semibold text-zinc-700 sm:px-5">{dueGroupLabel[group.key]}<Badge tone={groupTone[group.key]}>{group.tasks.length}</Badge></h2>}
+          <ul className="divide-y divide-zinc-100 border-t border-zinc-100">{group.tasks.map((task) => taskRow(task, group.key))}</ul>
+        </div>)
+        : <div className="border-t border-zinc-100"><EmptyState title={tasks.length ? (filter === "open" ? "Chưa có việc nào đang mở" : "Chưa có việc nào đã đóng") : "Chưa có việc nào"} description={tasks.length ? undefined : "Giao việc đầu tiên cho thành viên hoặc cả ban."} action={!tasks.length && showCreate && <Button icon="plus" onClick={() => setCreating(true)} disabled={creating}>Giao việc</Button>} /></div>}
     </Panel>}
 
     {confirmTask && <div role="presentation" className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/50 p-4">
