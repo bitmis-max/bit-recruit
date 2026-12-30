@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getClubAdminContext } from "../../../../../lib/admin/api";
 import { hasPermission } from "../../../../../lib/admin/permissions";
+import { friendlyError } from "../../../../../lib/ui/friendly-error";
 import { findValidSender, loadClubSender, loadPendingRows, sendReminderMails } from "../../../../../lib/tasks/dispatch";
 
 const RECENT_REMINDER_MS = 10 * 60 * 1000;
@@ -49,10 +50,10 @@ export async function POST(request: NextRequest) {
     const sender = await loadClubSender(context.admin, { id: clubId, name: club.name }, club.mail_sender_user_id);
     if (!sender) return NextResponse.json({ error: "Người gửi nhắc việc không còn hợp lệ. Hãy chọn lại Gmail gửi nhắc." }, { status: 400 });
     const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin).replace(/\/+$/, "");
-    const result = await sendReminderMails(context.admin, { sender, clubName: club.name, baseUrl, force: true }, before, overdue);
+    const result = await sendReminderMails(context.admin, { sender, clubName: club.name, baseUrl }, before, overdue);
     return NextResponse.json({ ok: true, data: { ...result, noEmail } });
   } catch (error) {
-    // Lỗi từ loadPendingRows / loadClubSender / getGmailAccessToken đều là thông báo tiếng Việt, không chứa secret.
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Không gửi được nhắc việc." }, { status: 502 });
+    // Lỗi do hệ thống viết đã là tiếng Việt; lỗi mạng (fetch) là tiếng Anh nên phải qua friendlyError.
+    return NextResponse.json({ error: friendlyError(error, "Không gửi được nhắc việc.") }, { status: 502 });
   }
 }

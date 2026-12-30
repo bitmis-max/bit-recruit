@@ -3,6 +3,7 @@ import type { EmailAttachment } from "../../../lib/email/template";
 import { createSupabaseServerClient } from "../../../lib/supabase/server";
 import { getGmailAccessToken, GmailError, sendGmail } from "../../../lib/email/gmail";
 import { fetchPublicFile } from "../../../lib/security/safe-fetch";
+import { friendlyError } from "../../../lib/ui/friendly-error";
 import { hasPermission } from "../../../lib/admin/permissions";
 import { buildFromHeader, checkEmailLimits, parseSingleRecipient } from "../../../lib/email/validators";
 
@@ -95,8 +96,8 @@ export async function POST(request: Request) {
           contentType: file.contentType ?? undefined,
         });
       } catch (error) {
-        // fetchPublicFile chỉ ném lỗi tiếng Việt, an toàn để trả về cho người dùng.
-        const message = error instanceof Error ? error.message : "Không tải được tệp đính kèm.";
+        // Lỗi do fetchPublicFile viết là tiếng Việt; hết giờ hoặc mất mạng là lỗi tiếng Anh của fetch nên phải đổi.
+        const message = friendlyError(error, "Không tải được tệp đính kèm.");
         debugLog("Attachment download failed", { message });
         return Response.json({ ok: false, error: message }, { status: 400 });
       }

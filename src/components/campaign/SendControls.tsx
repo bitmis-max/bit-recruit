@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { checkComposeBeforeSend } from "../../lib/email/template";
 import type { RecipientRow } from "../../hooks/useTemplates";
-import { useDialogFocus } from "../admin/recruitment/useDialogFocus";
 import { Button } from "../admin/ui/Button";
+import { checkClass } from "../admin/ui/Field";
+import { Modal } from "../admin/ui/Modal";
 import { Notice } from "../admin/ui/Notice";
 import { Panel } from "../admin/ui/Panel";
+import { Progress } from "../admin/ui/Progress";
 
 // Gmail cho tài khoản thường gửi khoảng 500 thư/ngày (Google Workspace nhiều hơn một chút). Nhắc khi gần mức này.
 const GMAIL_DAILY_WARNING = 400;
@@ -16,8 +18,8 @@ export type SendControlsProps = {
   subject: string;
   html: string;
   canSendBulk: boolean;
-  progress: number;
-  sending: boolean;
+  progress: { done: number; total: number };
+  sending: "bulk" | "self" | null;
   errorMessage?: string | null;
   onSendBulk: (targets: RecipientRow[]) => void;
   onSendSelf: () => void;
@@ -38,14 +40,14 @@ export function SendControls({
   const [confirming, setConfirming] = useState(false);
   const [includeSent, setIncludeSent] = useState(false);
   const closeConfirm = () => setConfirming(false);
-  const dialogRef = useDialogFocus<HTMLDivElement>(confirming, closeConfirm);
 
   const sentCount = rows.filter((row) => row.__status === "sent").length;
   const unsent = rows.filter((row) => row.__status !== "sent");
-  const failedCount = rows.filter((row) => row.__status === "failed").length;
+  const failed = rows.filter((row) => row.__status === "failed");
   const targets = includeSent ? rows : unsent;
   const composeError = checkComposeBeforeSend(subject, html);
-  const percent = Math.round(progress * 100);
+  const blocked = !!sending || Boolean(composeError);
+  const fraction = progress.total ? progress.done / progress.total : 0;
 
   function openConfirm() {
     setIncludeSent(false);
@@ -58,84 +60,76 @@ export function SendControls({
   }
 
   return (
-    <Panel title="4. Gửi">
-      {errorMessage ? <Notice tone="error">{errorMessage}</Notice> : null}
-      {composeError ? <Notice tone="warning">{composeError} Hãy điền đủ để có thể gửi.</Notice> : null}
+    <Panel title="4. Gửi" className="shrink-0">
+      {errorMessage ? <Notice tone="error" className="mb-4!">{errorMessage}</Notice> : null}
+      {composeError ? <Notice tone="warning" className="mb-4!">{composeError} Hãy điền đủ để có thể gửi.</Notice> : null}
 
-      <p className="mb-4 text-sm text-zinc-600">
-        {rows.length
-          ? `${rows.length} người nhận${sentCount ? `, ${sentCount} đã gửi` : ""}${failedCount ? `, ${failedCount} gửi lỗi` : ""}.`
-          : "Chưa có người nhận. Hãy nhập danh sách ở bước 1."}
-      </p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" icon="mail" onClick={onSendSelf} disabled={sending || Boolean(composeError)}>
-          Gửi thử cho bản thân
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" icon="mail" onClick={openConfirm} loading={sending === "bulk"} disabled={!canSendBulk || blocked}>
+          {sending === "bulk" ? "Đang gửi..." : "Gửi hàng loạt"}
         </Button>
-        <Button variant="primary" icon="mail" onClick={openConfirm} loading={sending} disabled={!canSendBulk || Boolean(composeError)}>
-          {sending ? "Đang gửi..." : "Gửi hàng loạt"}
-        </Button>
+        <Button onClick={onSendSelf} loading={sending === "self"} disabled={blocked}>Gửi thử cho bản thân</Button>
       </div>
 
-      {sending || progress > 0 ? (
-        <div className="mt-5 flex flex-col gap-1 text-xs text-zinc-500">
-          <div className="flex items-center justify-between">
-            <span>Tiến độ</span>
-            <span className="tabular-nums">{percent}%</span>
+      {progress.total > 0 && (sending === "bulk" || sentCount + failed.length > 0) && (
+        <div className="mt-4 text-[14px]">
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-muted">Tiến độ</span>
+            <span className="font-semibold tabular-nums">{progress.done}/{progress.total}</span>
           </div>
-          <div role="progressbar" aria-label="Tiến độ gửi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-2 w-full overflow-hidden rounded-full bg-zinc-100">
-            <div className="h-full bg-emerald-600 transition-all" style={{ width: `${percent}%` }} />
+          <div role="progressbar" aria-label="Tiến độ gửi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}>
+            <Progress value={fraction} />
           </div>
         </div>
-      ) : null}
+      )}
+      <p className="mt-3 text-[14px] text-muted">
+        {rows.length
+          ? `${rows.length} người nhận${sentCount ? `, ${sentCount} đã gửi` : ""}${failed.length ? `, ${failed.length} gửi lỗi` : ""}.`
+          : "Chưa có người nhận. Hãy nhập danh sách ở bước 1."}
+      </p>
+      {failed.length > 0 && (
+        <ul tabIndex={0} aria-label="Lỗi" className="mt-2 max-h-56 divide-y divide-line overflow-y-auto overscroll-contain border-y border-line">
+          {failed.map((row) => (
+            <li key={row.__id} className="flex items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0 text-[14px] [overflow-wrap:anywhere]">
+                <span className="block font-semibold">{row.email || row.full_name || row.name || "(Không có tên)"}</span>
+                <span className="block text-danger">{row.__error}</span>
+              </span>
+              <Button size="sm" disabled={!canSendBulk || blocked} aria-label={`Gửi lại: ${row.email}`} onClick={() => onSendBulk([row])}>Gửi lại</Button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {confirming && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/50 p-4"
-          onMouseDown={(event) => { if (event.target === event.currentTarget) closeConfirm(); }}
+        <Modal
+          title={`Gửi cho ${targets.length} người?`}
+          onClose={closeConfirm}
+          footer={<>
+            <Button data-autofocus="" onClick={closeConfirm}>Hủy</Button>
+            <Button variant="primary" disabled={!targets.length} onClick={confirmSend}>Gửi {targets.length} thư</Button>
+          </>}
         >
-          <div
-            ref={dialogRef}
-            tabIndex={-1}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="send-confirm-title"
-            className="w-full max-w-md rounded-2xl bg-white p-5 text-zinc-900 shadow-2xl outline-none"
-          >
-            <h2 id="send-confirm-title" className="text-base font-semibold">
-              Gửi cho {targets.length} người?
-            </h2>
-            <p className="mt-2 text-sm text-zinc-600">
-              Danh sách có {rows.length} dòng: {sentCount} đã gửi trước đó, {failedCount} gửi lỗi, {rows.length - sentCount - failedCount} chưa gửi.
-            </p>
-            {sentCount > 0 && (
-              <label className="mt-3 flex items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 accent-emerald-700"
-                  checked={includeSent}
-                  onChange={(event) => setIncludeSent(event.target.checked)}
-                />
-                <span>
-                  Gửi lại cả {sentCount} người đã nhận thư
-                  <span className="block text-xs text-zinc-500">Mặc định chỉ gửi dòng chưa gửi hoặc gửi lỗi.</span>
-                </span>
-              </label>
-            )}
-            {targets.length >= GMAIL_DAILY_WARNING && (
-              <Notice tone="warning" className="mt-3 mb-0!">
-                Gmail chỉ cho gửi khoảng 500 thư mỗi ngày. Với {targets.length} người, một phần có thể bị từ chối. Hãy chia thành nhiều ngày nếu cần.
-              </Notice>
-            )}
-            {!targets.length && (
-              <p className="mt-3 text-xs text-zinc-500">Không còn ai chưa gửi. Tick ô trên nếu muốn gửi lại.</p>
-            )}
-            <p className="mt-3 text-xs text-zinc-500">Thư gửi lần lượt từng người, không thể thu hồi sau khi gửi.</p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="secondary" autoFocus onClick={closeConfirm}>Hủy</Button>
-              <Button variant="primary" disabled={!targets.length} onClick={confirmSend}>Gửi {targets.length} thư</Button>
-            </div>
-          </div>
-        </div>
+          <p>
+            Danh sách có {rows.length} dòng: {sentCount} đã gửi trước đó, {failed.length} gửi lỗi, {rows.length - sentCount - failed.length} chưa gửi.
+          </p>
+          {sentCount > 0 && (
+            <label className="mt-3 flex cursor-pointer items-start gap-2.5">
+              <input type="checkbox" className={`mt-0.5 ${checkClass}`} checked={includeSent} onChange={(event) => setIncludeSent(event.target.checked)} />
+              <span>
+                Gửi lại cả {sentCount} người đã nhận thư
+                <span className="block text-xs text-muted">Mặc định chỉ gửi dòng chưa gửi hoặc gửi lỗi.</span>
+              </span>
+            </label>
+          )}
+          {targets.length >= GMAIL_DAILY_WARNING && (
+            <Notice tone="warning" className="mt-3 mb-0!">
+              Gmail chỉ cho gửi khoảng 500 thư mỗi ngày. Với {targets.length} người, một phần có thể bị từ chối. Hãy chia thành nhiều ngày nếu cần.
+            </Notice>
+          )}
+          {!targets.length && <p className="mt-3 text-muted">Không còn ai chưa gửi. Tick ô trên nếu muốn gửi lại.</p>}
+          <p className="mt-3 text-muted">Thư gửi lần lượt từng người, không thể thu hồi sau khi gửi.</p>
+        </Modal>
       )}
     </Panel>
   );

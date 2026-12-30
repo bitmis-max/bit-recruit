@@ -7,14 +7,15 @@ import { useCurrentAdminClub } from "./AdminClubContext";
 import { ActionMenu } from "./ui/ActionMenu";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
-import { CreatePanel } from "./ui/CreatePanel";
+import { Drawer, drawerActions } from "./ui/Drawer";
 import { EmptyState } from "./ui/EmptyState";
 import { Field, inputClass } from "./ui/Field";
 import { Icon } from "./ui/Icon";
+import { Notice } from "./ui/Notice";
 import { PageHeader } from "./ui/PageHeader";
 import { Panel } from "./ui/Panel";
 import { Toast } from "./ui/Toast";
-import { NEW_QUESTION, QuestionList, SaveBar, type EditableQuestion } from "./recruitment/QuestionFields";
+import { ConfirmModal, NEW_QUESTION, nextOrderIndex, QuestionList, SaveBar, type Confirmation, type EditableQuestion } from "./recruitment/QuestionFields";
 import { useListDetailFocus } from "./recruitment/useListDetailFocus";
 
 type Template = { id: string; name: string; description: string | null; is_default: boolean };
@@ -34,7 +35,8 @@ export function FormTemplatesManager() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [opened, setOpened] = useState(false);
-  const [editingId, setEditingId] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState<Confirmation | null>(null);
   const [dirty, setDirty] = useState(false);
   const [questionsState, setQuestionsState] = useState({ templateId: "", failed: false });
   const [questionsReload, setQuestionsReload] = useState(0);
@@ -72,14 +74,12 @@ export function FormTemplatesManager() {
     return () => { cancelled = true; };
   }, [supabase, selectedId, questionsReload, message]);
 
-  async function createTemplate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!supabase || !canWrite || !discardUnsaved()) return;
-    const values = new FormData(event.currentTarget); const name = String(values.get("name") ?? "").trim();
-    if (!name) return;
+  async function createTemplate(name: string) {
+    if (!supabase || !canWrite || !name) return;
     setBusy(true);
     const { data, error: insertError } = await supabase.from("form_templates").insert({ name, is_default: templates.length === 0 }).select("id,name,description,is_default").single();
     setBusy(false);
-    if (insertError) message(friendlyError(insertError, "Không tạo được mẫu biểu mẫu."), true); else { setTemplates((rows) => [...rows, data as Template]); setSelectedId(data.id); setOpened(true); setOpenId(null); setCreating(false); message("Đã tạo mẫu biểu mẫu."); }
+    if (insertError) message(friendlyError(insertError, "Không tạo được mẫu biểu mẫu."), true); else { setTemplates((rows) => [...rows, data as Template]); setDirty(false); setSelectedId(data.id); setOpened(true); setOpenId(null); setCreating(false); message("Đã tạo mẫu biểu mẫu."); }
   }
 
   async function saveTemplate(event: FormEvent<HTMLFormElement>) {
@@ -87,7 +87,7 @@ export function FormTemplatesManager() {
     const values = new FormData(event.currentTarget); const payload = { name: String(values.get("name") ?? "").trim(), description: String(values.get("description") ?? "").trim() || null };
     if (!payload.name) return;
     setBusy(true); const { error: updateError } = await supabase.from("form_templates").update(payload).eq("id", selected.id); setBusy(false);
-    if (updateError) message(friendlyError(updateError, "Không lưu được thông tin mẫu."), true); else { setTemplates((rows) => rows.map((item) => item.id === selected.id ? { ...item, ...payload } : item)); setEditingId(""); message("Đã lưu thông tin mẫu."); }
+    if (updateError) message(friendlyError(updateError, "Không lưu được thông tin mẫu."), true); else { setTemplates((rows) => rows.map((item) => item.id === selected.id ? { ...item, ...payload } : item)); setEditing(false); message("Đã lưu thông tin mẫu."); }
   }
 
   async function setDefault() {
@@ -102,8 +102,8 @@ export function FormTemplatesManager() {
 
   async function addQuestion() {
     if (!supabase || !selected || !canWrite) return;
-    const { data, error: insertError } = await supabase.from("form_template_questions").insert({ template_id: selected.id, question_text: NEW_QUESTION, question_type: "text", field_key: null, is_required: false, order_index: questions.length }).select("id,template_id,question_text,question_type,field_key,options,is_required,order_index").single();
-    if (insertError) message(friendlyError(insertError, "Không thêm được câu hỏi."), true); else { setQuestions((rows) => [...rows, data as TemplateQuestion]); setOpenId(data.id); }
+    const { data, error: insertError } = await supabase.from("form_template_questions").insert({ template_id: selected.id, question_text: NEW_QUESTION, question_type: "text", field_key: null, is_required: false, order_index: nextOrderIndex(questions) }).select("id,template_id,question_text,question_type,field_key,options,is_required,order_index").single();
+    if (insertError) message(friendlyError(insertError, "Không thêm được câu hỏi."), true); else { setQuestions((rows) => [...rows, data as TemplateQuestion]); openQuestion(data.id); }
   }
 
   async function saveQuestions() {
@@ -114,7 +114,9 @@ export function FormTemplatesManager() {
       const options = isChoice ? (question.options ?? []).map((option) => option.trim()).filter(Boolean) : null;
       return { question, index, options, isChoice };
     });
-    if (payload.some(({ question, options, isChoice }) => !question.question_text.trim() || (isChoice && (options?.length ?? 0) < 2))) {
+    const invalid = payload.find(({ question, options, isChoice }) => !question.question_text.trim() || (isChoice && (options?.length ?? 0) < 2));
+    if (invalid) {
+      setOpenId(invalid.question.id);
       message("Mỗi câu hỏi cần có nội dung; câu hỏi lựa chọn cần ít nhất hai lựa chọn.", true);
       return;
     }
@@ -133,19 +135,20 @@ export function FormTemplatesManager() {
     else {
       setQuestions(payload.map(({ question, index, options }) => ({ ...question, question_text: question.question_text.trim(), options, order_index: index })));
       setDirty(false);
+      setOpenId(null);
       message("Đã lưu các câu hỏi và thứ tự.");
     }
   }
 
-  async function deleteQuestion(question: TemplateQuestion) {
-    if (!supabase || !canWrite || !confirm("Xóa câu hỏi khỏi mẫu? Các biểu mẫu đã tạo từ mẫu không bị ảnh hưởng.")) return;
-    const { error: deleteError } = await supabase.from("form_template_questions").delete().eq("id", question.id);
-    if (deleteError) message(friendlyError(deleteError, "Không xóa được câu hỏi."), true); else { setQuestions((rows) => rows.filter((item) => item.id !== question.id).map((item, index) => ({ ...item, order_index: index }))); setOpenId(null); message("Đã xóa câu hỏi khỏi mẫu."); }
+  async function deleteQuestion(id: string) {
+    if (!supabase || !canWrite) return;
+    const { error: deleteError } = await supabase.from("form_template_questions").delete().eq("id", id);
+    if (deleteError) message(friendlyError(deleteError, "Không xóa được câu hỏi."), true); else { setQuestions((rows) => rows.filter((item) => item.id !== id)); setOpenId(null); message("Đã xóa câu hỏi khỏi mẫu."); }
   }
 
   function patchQuestion(id: string, patch: Partial<TemplateQuestion>) { setQuestions((rows) => rows.map((item) => item.id === id ? { ...item, ...patch } : item)); setDirty(true); }
 
-  async function moveQuestion(sourceId: string, targetId: string) {
+  function moveQuestion(sourceId: string, targetId: string) {
     if (sourceId === targetId) return;
     const ordered = [...questions].sort((a, b) => a.order_index - b.order_index);
     const from = ordered.findIndex((question) => question.id === sourceId);
@@ -157,63 +160,77 @@ export function FormTemplatesManager() {
     setDirty(true);
   }
 
-  function discardUnsaved() { return !dirty || confirm("Có câu hỏi đã sửa nhưng chưa lưu. Bỏ các thay đổi này?"); }
+  /** Còn câu hỏi chưa lưu thì hỏi lại rồi mới chạy. */
+  function discardThen(run: () => void | Promise<void>) {
+    if (dirty) setConfirming({ title: "Có câu hỏi đã sửa nhưng chưa lưu.", note: "Bỏ các thay đổi này?", action: "Bỏ các thay đổi", run });
+    else void run();
+  }
 
   function selectTemplate(id: string) {
-    if (id !== selectedId) { if (!discardUnsaved()) return; setDirty(false); setOpenId(null); setEditingId(""); setSelectedId(id); }
-    setOpened(true);
+    if (id === selectedId) setOpened(true);
+    else discardThen(() => { setDirty(false); setOpenId(null); setSelectedId(id); setOpened(true); });
   }
+
+  // Ngăn kéo hiện lỗi của chính nó, nên mở hay đóng đều xóa lỗi cũ.
+  function openCreate(open: boolean) { setError(""); setCreating(open); }
+  function openEdit(open: boolean) { setError(""); setEditing(open); }
+  function openQuestion(id: string | null) { setError(""); setOpenId(id); }
 
   const detailRef = useListDetailFocus(opened ? selectedId : null, "template");
   const questionsLoading = questionsState.templateId !== selectedId;
   const sortedQuestions = [...questions].sort((a, b) => a.order_index - b.order_index);
+  // Chỉ có một mẫu thì khỏi cần danh sách: mở thẳng mẫu đó, kể cả trên điện thoại.
+  const single = templates.length === 1;
+  const drawerOpen = creating || editing || questions.some((question) => question.id === openId);
+  const formError = error && <Notice tone="error" className="mb-0! w-full">{error}</Notice>;
 
-  return <section className="mx-auto max-w-6xl p-5 sm:p-8">
-    <div className={opened ? "hidden lg:block" : ""}>
-      <PageHeader title="Biểu mẫu" description="Chỉnh sửa câu hỏi mặc định. Mỗi form mới sẽ nhận bản sao của mẫu mặc định. Nếu mẫu thiếu họ tên hoặc email, hệ thống tự thêm hai trường bắt buộc này vào form." actions={canWrite && <Button variant="primary" icon="plus" onClick={() => setCreating(true)} aria-expanded={creating}>Mẫu mới</Button>} />
+  return <section className="break-words">
+    <div className={opened && !single ? "max-lg:hidden" : ""}>
+      <PageHeader title="Biểu mẫu" description="Chỉnh sửa câu hỏi mặc định. Mỗi form mới sẽ nhận bản sao của mẫu mặc định. Nếu mẫu thiếu họ tên hoặc email, hệ thống tự thêm hai trường bắt buộc này vào form." actions={canWrite && templates.length > 0 && <Button icon="plus" onClick={() => openCreate(true)}>Mẫu mới</Button>} />
     </div>
-    {error ? <Toast tone="error" onClose={() => setError("")}>{error}</Toast>
-      : notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
-    <CreatePanel open={creating} title="Tạo mẫu mới" onClose={() => setCreating(false)}>
-      <form onSubmit={createTemplate} className="space-y-4">
-        <Field label="Tên mẫu"><input name="name" required placeholder="Ví dụ: Mẫu tuyển thành viên" className={inputClass} data-autofocus /></Field>
-        <div className="flex gap-2"><Button type="submit" variant="primary" loading={busy}>{busy ? "Đang tạo…" : "Tạo mẫu"}</Button><Button onClick={() => setCreating(false)}>Hủy</Button></div>
-      </form>
-    </CreatePanel>
-    {loading ? <div role="status" aria-label="Đang tải mẫu biểu mẫu" className="grid gap-5 lg:grid-cols-[270px_minmax(0,1fr)]"><div className="h-48 animate-pulse rounded-xl bg-zinc-100" /><div className="h-72 animate-pulse rounded-xl bg-zinc-100" /></div>
-    : !templates.length ? <Panel padded={false}>{loadFailed
+    {loading ? <div role="status" aria-label="Đang tải mẫu biểu mẫu" className="grid gap-x-12 gap-y-5 lg:grid-cols-[240px_minmax(0,1fr)]"><div className="h-40 animate-pulse rounded-lg bg-wash" /><div className="h-72 animate-pulse rounded-lg bg-wash" /></div>
+    : !templates.length ? loadFailed
       ? <EmptyState title="Chưa tải được mẫu biểu mẫu" description="Kiểm tra mạng rồi thử lại." action={<Button icon="refresh" onClick={() => { setError(""); void load(); }}>Tải lại</Button>} />
-      : <EmptyState title="Chưa có mẫu biểu mẫu" description={canWrite ? "Tạo mẫu đầu tiên để dùng cho các vị trí tuyển." : undefined} action={canWrite && !creating && <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>Mẫu mới</Button>} />}</Panel>
-    : <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[270px_minmax(0,1fr)]">
-      <Panel padded={false} className={`overflow-hidden ${opened ? "hidden lg:block" : ""}`}>
-        <ul aria-label="Các mẫu biểu mẫu" className="divide-y divide-zinc-100">{templates.map((item) => <li key={item.id}><button type="button" id={`template-${item.id}`} aria-current={selectedId === item.id || undefined} onClick={() => selectTemplate(item.id)} className={`flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 ${selectedId === item.id ? "lg:bg-emerald-50" : "hover:bg-zinc-50"}`}><span className="min-w-0 flex-1 break-words font-semibold text-zinc-900 line-clamp-2">{item.name}</span>{item.is_default && <Badge tone="success">Mặc định</Badge>}<Icon name="chevron-right" className="shrink-0 text-zinc-400 lg:hidden" /></button></li>)}</ul>
-      </Panel>
-      {selected && <div ref={detailRef} tabIndex={-1} className={`min-w-0 space-y-4 outline-none ${opened ? "" : "hidden lg:block"}`}>
-        <Button variant="ghost" className="-ml-3 -mb-2 lg:hidden" onClick={() => setOpened(false)}><Icon name="chevron-right" className="rotate-180" />Danh sách mẫu</Button>
-        <CreatePanel open={editingId === selected.id} title="Sửa thông tin mẫu" onClose={() => setEditingId("")}>
-          <form key={selected.id} onSubmit={saveTemplate} className="space-y-4">
-            <Field label="Tên mẫu"><input name="name" required defaultValue={selected.name} className={inputClass} /></Field>
-            <Field label="Mô tả"><textarea name="description" rows={2} defaultValue={selected.description ?? ""} className={inputClass} /></Field>
-            <div className="flex flex-wrap gap-2"><Button type="submit" variant="primary" loading={busy}>Lưu thông tin</Button><Button onClick={() => setEditingId("")}>Hủy</Button></div>
-          </form>
-        </CreatePanel>
-        <Panel title={<span className="break-words">{selected.name}</span>} padded={false} actions={canWrite && <>
-          <ActionMenu size="sm" label="Khác" disabled={busy} items={[{ key: "edit", label: "Sửa tên, mô tả" }, ...(selected.is_default ? [] : [{ key: "default", label: "Đặt làm mặc định" }])]} onSelect={(key) => { if (key === "edit") setEditingId(selected.id); else void setDefault(); }} />
-          <Button size="sm" icon="plus" disabled={questionsLoading || questionsState.failed} onClick={() => void addQuestion()}>Thêm câu hỏi</Button>
+      : <EmptyState title="Chưa có mẫu biểu mẫu" description={canWrite ? "Tạo mẫu đầu tiên để dùng cho các vị trí tuyển." : undefined} action={canWrite && <Button variant="primary" icon="plus" onClick={() => openCreate(true)}>Mẫu mới</Button>} />
+    : <div className={`grid grid-cols-1 items-start gap-x-12 gap-y-5 ${single ? "" : "lg:grid-cols-[240px_minmax(0,1fr)]"}`}>
+      {!single && <ul aria-label="Các mẫu biểu mẫu" className={`divide-y divide-line border-y border-line lg:border-t-0 ${opened ? "max-lg:hidden" : ""}`}>{templates.map((item) => <li key={item.id}><button type="button" id={`template-${item.id}`} aria-current={selectedId === item.id || undefined} onClick={() => selectTemplate(item.id)} className={`-mx-3 flex min-h-12 w-[calc(100%+1.5rem)] items-center gap-2 rounded-lg px-3 py-3 text-left transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${selectedId === item.id ? "hover:bg-canvas lg:bg-primary-soft" : "hover:bg-canvas"}`}><span className="min-w-0 flex-1 break-words font-semibold line-clamp-2">{item.name}</span>{item.is_default && <Badge>Mặc định</Badge>}<Icon name="chevron-right" className="shrink-0 text-muted lg:hidden" /></button></li>)}</ul>}
+      {selected && <div ref={detailRef} tabIndex={-1} className={`min-w-0 outline-none ${opened || single ? "" : "max-lg:hidden"}`}>
+        {!single && <Button variant="ghost" icon="arrow-left" className="-ml-3.5 mb-1 lg:hidden" onClick={() => setOpened(false)}>Danh sách mẫu</Button>}
+        <Panel padded={false} title={<span className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><span className="min-w-0 break-words">{selected.name}</span>{single && selected.is_default && <Badge>Mặc định</Badge>}</span>} actions={canWrite && <>
+          <ActionMenu label="Khác" disabled={busy} items={[{ key: "edit", label: "Sửa tên, mô tả" }, ...(selected.is_default ? [] : [{ key: "default", label: "Đặt làm mặc định" }])]} onSelect={(key) => { if (key === "edit") openEdit(true); else void setDefault(); }} />
+          <Button variant="primary" icon="plus" disabled={questionsLoading || questionsState.failed} onClick={() => void addQuestion()}>Thêm câu hỏi</Button>
         </>}>
-          <p className="border-b border-zinc-100 px-4 py-2.5 text-xs text-zinc-500 sm:px-5">{!questionsLoading && !questionsState.failed && `${questions.length} câu hỏi. `}Thay đổi chỉ áp dụng cho biểu mẫu tạo về sau.{selected.description && <span className="mt-1 block break-words text-zinc-600">{selected.description}</span>}</p>
+          <p className="border-b border-line py-3 text-[14px] text-muted">{!questionsLoading && !questionsState.failed && `${questions.length} câu hỏi. `}Thay đổi chỉ áp dụng cho biểu mẫu tạo về sau.{selected.description && <span className="mt-1 block max-w-[70ch] break-words">{selected.description}</span>}</p>
           {questionsLoading
-            ? <div role="status" aria-label="Đang tải câu hỏi" className="m-4 h-40 animate-pulse rounded-lg bg-zinc-100" />
+            ? <div role="status" aria-label="Đang tải câu hỏi" className="space-y-4 py-4">{[0, 1, 2, 3].map((row) => <div key={row} className="h-11 animate-pulse rounded-lg bg-wash" />)}</div>
             : questionsState.failed
               ? <EmptyState title="Chưa tải được câu hỏi" action={<Button icon="refresh" onClick={() => { setError(""); setQuestionsState({ templateId: "", failed: false }); setQuestionsReload((n) => n + 1); }}>Tải lại</Button>} />
               : <>
                 {!questions.length
-                  ? <p className="px-4 py-8 text-center text-sm text-zinc-500">Mẫu chưa có câu hỏi.{canWrite ? " Bấm “Thêm câu hỏi” để bắt đầu." : ""}</p>
-                  : <QuestionList questions={sortedQuestions} canWrite={canWrite} openId={openId} onOpenChange={setOpenId} onPatch={patchQuestion} onDelete={(id) => { const target = questions.find((item) => item.id === id); if (target) void deleteQuestion(target); }} onMove={(source, target) => void moveQuestion(source, target)} />}
-                {canWrite && <SaveBar dirty={dirty} busy={busy} onSave={() => void saveQuestions()} />}
+                  ? <p className="py-8 text-muted">Mẫu chưa có câu hỏi.{canWrite ? " Bấm “Thêm câu hỏi” để bắt đầu." : ""}</p>
+                  : <QuestionList questions={sortedQuestions} canWrite={canWrite} openId={openId} busy={busy} error={error} onOpenChange={openQuestion} onPatch={patchQuestion} onMove={moveQuestion} onSave={() => void saveQuestions()}
+                    onDelete={(id) => setConfirming({ title: "Xóa câu hỏi khỏi mẫu?", note: "Các biểu mẫu đã tạo từ mẫu không bị ảnh hưởng.", action: "Xóa câu hỏi", run: () => deleteQuestion(id) })} />}
+                {canWrite && dirty && <SaveBar busy={busy} onSave={() => void saveQuestions()} />}
               </>}
         </Panel>
       </div>}
     </div>}
+
+    <Drawer open={creating} title="Tạo mẫu mới" onClose={() => openCreate(false)}>
+      <form onSubmit={(event) => { event.preventDefault(); const name = String(new FormData(event.currentTarget).get("name") ?? "").trim(); discardThen(() => createTemplate(name)); }} className="space-y-4">
+        <Field label="Tên mẫu"><input name="name" required placeholder="Ví dụ: Mẫu tuyển thành viên" className={inputClass} /></Field>
+        <div className={drawerActions}>{formError}<Button type="submit" variant="primary" loading={busy}>{busy ? "Đang tạo…" : "Tạo mẫu"}</Button><Button onClick={() => openCreate(false)}>Hủy</Button></div>
+      </form>
+    </Drawer>
+    <Drawer open={editing && !!selected} title="Sửa thông tin mẫu" onClose={() => openEdit(false)}>
+      {selected && <form onSubmit={saveTemplate} className="space-y-4">
+        <Field label="Tên mẫu"><input name="name" required defaultValue={selected.name} className={inputClass} /></Field>
+        <Field label="Mô tả"><textarea name="description" rows={3} defaultValue={selected.description ?? ""} className={inputClass} /></Field>
+        <div className={drawerActions}>{formError}<Button type="submit" variant="primary" loading={busy}>Lưu thông tin</Button><Button onClick={() => openEdit(false)}>Hủy</Button></div>
+      </form>}
+    </Drawer>
+    {confirming && <ConfirmModal {...confirming} onClose={() => setConfirming(null)} />}
+    {error ? !drawerOpen && <Toast tone="error" onClose={() => setError("")}>{error}</Toast>
+      : notice && <Toast onClose={() => setNotice("")}>{notice}</Toast>}
   </section>;
 }

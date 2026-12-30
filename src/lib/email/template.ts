@@ -17,9 +17,10 @@ export type EmailAttachment = {
   encoding?: "base64" | "utf8";
 };
 
-export const VARIABLE_REGEX = /{{\s*([\w.-]+)\s*}}/g;
+/** Tên biến là tên cột trong file nên có thể có dấu và khoảng trắng: `{{Họ tên}}`. */
+export const VARIABLE_REGEX = /{{([^{}<>]+)}}/g;
 
-export function escapeHtml(value: string) {
+function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -28,47 +29,27 @@ export function escapeHtml(value: string) {
     .replaceAll("'", "&#039;");
 }
 
+const sameName = (value: string) => value.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Giá trị của biến: ưu tiên đúng tên, rồi tới tên chỉ khác hoa/thường hoặc khoảng trắng. Không có thì rỗng. */
+function valueOf(record: RecipientRecord, variable: string) {
+  // Ô soạn thư đổi "&" thành "&amp;" và khoảng trắng thành "&nbsp;".
+  const name = variable.replaceAll("&nbsp;", " ").replaceAll("&amp;", "&").trim();
+  const key = name in record ? name : Object.keys(record).find((item) => sameName(item) === sameName(name));
+  return key === undefined ? "" : String(record[key] ?? "");
+}
+
 export function interpolateTemplate(html: string, record: RecipientRecord) {
-  return html.replace(VARIABLE_REGEX, (_, key: string) => {
-    const rawValue = record[key] ?? record[key.toLowerCase()] ?? "";
-    return escapeHtml(String(rawValue));
-  });
+  return html.replace(VARIABLE_REGEX, (_, name: string) => escapeHtml(valueOf(record, name)));
+}
+
+/** Thay biến trong tiêu đề thư: chữ thường, một dòng, không mã hóa HTML ("O'Bình & Bạn" giữ nguyên). */
+export function interpolateSubject(subject: string, record: RecipientRecord) {
+  return subject.replace(VARIABLE_REGEX, (_, name: string) => valueOf(record, name).replace(/\s+/g, " "));
 }
 
 export function interpolateSvgTemplate(svg: string, record: RecipientRecord) {
-  return svg.replace(/\{([\w.-]+)\}/g, (_, key: string) => {
-    const rawValue = record[key] ?? record[key.toLowerCase()] ?? "";
-    return escapeHtml(String(rawValue));
-  });
-}
-
-export function resolveImageSource(
-  image: EmailImageAsset,
-  record?: RecipientRecord
-) {
-  if (!image.isSvg || !image.svgText) {
-    return image.source;
-  }
-
-  const svgText = record
-    ? interpolateSvgTemplate(image.svgText, record)
-    : image.svgText;
-
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
-}
-
-export function buildEmailHtml(
-  html: string,
-  record: RecipientRecord,
-  image?: EmailImageAsset | null
-) {
-  const mergedHtml = interpolateTemplate(html, record);
-  if (!image) return mergedHtml;
-
-  const imageSource = resolveImageSource(image, record);
-  const imageMarkup = `<div style="margin:0 0 16px 0;"><img src="${escapeHtml(imageSource)}" alt="${escapeHtml(image.name)}" style="display:block;max-width:100%;height:auto;border:0;" /></div>`;
-
-  return `${imageMarkup}${mergedHtml}`;
+  return svg.replace(/\{([\p{L}\p{M}\p{N}_. -]+)\}/gu, (_, name: string) => escapeHtml(valueOf(record, name)));
 }
 
 const IMAGE_TYPE_BY_EXTENSION: Record<string, string> = {
@@ -112,16 +93,6 @@ export function buildImageAttachment(
     contentType: resolveImageMimeType(image),
     encoding: "base64",
   };
-}
-
-export function extractVariables(html: string) {
-  const found = new Set<string>();
-  let match: RegExpExecArray | null = null;
-  const regex = new RegExp(VARIABLE_REGEX);
-  while ((match = regex.exec(html)) !== null) {
-    found.add(match[1]);
-  }
-  return Array.from(found.values());
 }
 
 /** Nội dung có chữ hoặc ảnh/bảng (bỏ thẻ HTML rỗng và `&nbsp;`). */

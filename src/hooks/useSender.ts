@@ -1,17 +1,19 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import { type Session } from "@supabase/supabase-js";
 import { type RecipientRow } from "./useTemplates";
-import { sendEmail } from "../lib/email/sender";
-import { friendlyError } from "../lib/ui/friendly-error";
+import { requestJson } from "../components/admin/adminClient";
+import type { SendEmailPayload } from "../lib/email/sender";
 import { isValidEmail, MAX_IMAGE_CONTENT_LENGTH } from "../lib/email/validators";
 import {
   buildImageAttachment,
   checkComposeBeforeSend,
+  interpolateSubject,
   interpolateTemplate,
   type EmailImageAsset,
 } from "../lib/email/template";
 
 const MAX_RETRY = 2;
+const RETRY_WAIT_MS = 2000;
 const RATE_LIMIT_MS = 600;
 const MAX_CONSECUTIVE_FAILURES = 5;
 
@@ -23,6 +25,30 @@ function senderFrom(session: Session | null) {
   const name = raw.replace(/[\s<>"\\]+/g, " ").trim();
   return email && name ? `${name} <${email}>` : undefined;
 }
+
+/** Ảnh quá lớn thì trả câu báo lỗi. Kiểm ngay lúc chọn ảnh và lần nữa trước khi gửi (Vercel chặn yêu cầu trên 4,5 MB). */
+export function checkImageSize(image: EmailImageAsset): string | null {
+  return buildImageAttachment(image).content.length > MAX_IMAGE_CONTENT_LENGTH ? "Ảnh đính kèm quá lớn (tối đa 2 MB). Hãy chọn ảnh nhỏ hơn." : null;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Gửi một thư. Chỉ tự gửi lại khi máy chủ báo 429 (gửi quá nhanh): lúc đó chắc chắn thư chưa đi.
+ * Mất kết nối hoặc lỗi 5xx thì thư có thể đã đi rồi, gửi lại là người nhận bị hai thư: báo lỗi để người dùng tự quyết.
+ */
+async function postEmail(payload: SendEmailPayload, fallbackError: string) {
+  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await requestJson("/api/send-email", init, fallbackError);
+    if (result.status !== 429 || attempt > MAX_RETRY) return result;
+    await wait(RETRY_WAIT_MS * attempt);
+  }
+}
+
+/** Dữ liệu của người nhận, bỏ các trường nội bộ (`__id`, `__status`, `__error`). */
+const recipientValues = (row: RecipientRow | null) =>
+  Object.fromEntries(Object.entries(row ?? {}).filter(([key]) => !key.startsWith("__"))) as Record<string, string>;
 
 export function useSender({
   session,
@@ -39,14 +65,14 @@ export function useSender({
   supabaseConfigured: boolean;
   clubId: string;
   rows: RecipientRow[];
-  setRows: (rows: RecipientRow[]) => void;
+  setRows: Dispatch<SetStateAction<RecipientRow[]>>;
   subject: string;
   html: string;
   importedImage: EmailImageAsset | null;
   variableValues: Record<string, string>;
 }) {
-  const [sending, setSending] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [sending, setSending] = useState<"bulk" | "self" | null>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [sendingError, setSendingError] = useState<string | null>(null);
 
   const canSendBulk = useMemo(
@@ -59,10 +85,7 @@ export function useSender({
     if (!clubId) return "Chưa chọn CLB để gửi. Hãy quay lại trang quản trị và chọn CLB.";
     const composeError = checkComposeBeforeSend(subject, html);
     if (composeError) return composeError;
-    if (importedImage && buildImageAttachment(importedImage).content.length > MAX_IMAGE_CONTENT_LENGTH) {
-      return "Ảnh đính kèm quá lớn (tối đa 7 MB). Hãy chọn ảnh nhỏ hơn.";
-    }
-    return null;
+    return importedImage && checkImageSize(importedImage);
   }, [clubId, subject, html, importedImage]);
 
   /** Ghép nội dung thư cho một người nhận (hoặc cho thư thử khi không có dòng nào). */
@@ -72,15 +95,32 @@ export function useSender({
     const attachmentUrl = cleanRecipient.attachment_url ?? cleanRecipient.file_url ?? cleanRecipient.document_url ?? "";
     const attachmentName = cleanRecipient.attachment_name ?? cleanRecipient.file_name ?? cleanRecipient.filename ?? "";
     return {
-      subject: interpolateTemplate(subject, templateValues),
+      subject: interpolateSubject(subject, templateValues),
       html: interpolateTemplate(html, templateValues),
       attachmentUrl: attachmentUrl || undefined,
       driveId: cleanRecipient.drive_id || undefined,
       attachmentName: attachmentName || undefined,
       imageAttachment: importedImage ? buildImageAttachment(importedImage, cleanRecipient) : undefined,
-      variables: templateValues,
     };
   }, [html, importedImage, subject, variableValues]);
+
+  // Đang gửi mà đóng, tải lại hoặc rời khu quản trị thì trình duyệt hỏi lại. Đổi mục trong khu quản trị thì việc gửi vẫn chạy tiếp.
+  useEffect(() => {
+    if (sending !== "bulk") return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    // Link ra ngoài khu quản trị (vd. logo) đổi trang mà không tải lại nên trình duyệt không hỏi: ép tải lại trang.
+    const leave = (event: MouseEvent) => {
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || link.target || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (link.origin !== window.location.origin || link.pathname.startsWith("/manage-clubs")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.location.assign(link.href);
+    };
+    window.addEventListener("beforeunload", warn);
+    document.addEventListener("click", leave, true);
+    return () => { window.removeEventListener("beforeunload", warn); document.removeEventListener("click", leave, true); };
+  }, [sending]);
 
   const handleSend = useCallback(
     async (targets: RecipientRow[]) => {
@@ -94,123 +134,83 @@ export function useSender({
         setSendingError(blocked);
         return;
       }
-      setSending(true);
-      setProgress(0);
+      setSending("bulk");
+      setProgress({ done: 0, total: targets.length });
       setSendingError(null);
 
-      let completed = 0;
+      let done = 0;
       let consecutiveFailures = 0;
-      let lastMessage = "";
-      const updatedRows = [...rows];
 
       for (const recipient of targets) {
-        const index = updatedRows.findIndex((row) => row.__id === recipient.__id);
-        if (index === -1) continue;
+        const values = recipientValues(recipient);
+        const to = (values.email ?? "").trim();
+        const valid = isValidEmail(to);
+        const result = valid
+          ? await postEmail({ to, from: senderFrom(session), clubId, ...buildMessage(values) }, "Gửi mail không thành công. Hãy thử lại.")
+          : { ok: false, status: 400, error: "Địa chỉ người nhận không hợp lệ." };
 
-        const cleanRecipient = Object.fromEntries(
-          Object.entries(recipient).filter(([key]) => !key.startsWith("__"))
-        ) as Record<string, string>;
+        // Sửa theo id trên danh sách hiện tại: danh sách đã bị thay (vd. đổi CLB) thì không ghi đè.
+        setRows((rows) => rows.map((row) => row.__id === recipient.__id ? { ...row, __status: result.ok ? "sent" : "failed", __error: result.error } : row));
+        done += 1;
+        setProgress({ done, total: targets.length });
 
-        const emailValue = cleanRecipient.email ?? "";
-        if (!isValidEmail(emailValue)) {
-          updatedRows[index] = { ...updatedRows[index], __status: "failed" };
-          completed += 1;
-          setProgress(completed / targets.length);
-          setRows([...updatedRows]);
-          continue;
+        // Hết quyền Gmail hoặc hết phiên: gửi tiếp cũng hỏng.
+        if (result.status === 401) {
+          setSendingError(result.error);
+          break;
         }
-
-        let success = false;
-        for (let attempt = 0; attempt <= MAX_RETRY; attempt += 1) {
-          try {
-            await sendEmail({
-              to: emailValue.trim(),
-              from: senderFrom(session),
-              clubId,
-              ...buildMessage(cleanRecipient),
-            });
-            success = true;
-            break;
-          } catch (error) {
-            const message = friendlyError(error, "Gửi mail không thành công.");
-            lastMessage = message;
-            setSendingError(message);
-            console.error("Send attempt failed", { attempt, message });
-            await new Promise((resolve) =>
-              setTimeout(resolve, 400 * (attempt + 1))
-            );
-          }
-        }
-
-        updatedRows[index] = {
-          ...updatedRows[index],
-          __status: success ? "sent" : "failed",
-        };
-        completed += 1;
-        setProgress(completed / targets.length);
-        setRows([...updatedRows]);
-
-        // Lỗi lặp lại (chưa kết nối Gmail, hết hạn mức ngày...) thì dừng, không thử tiếp từng người.
-        consecutiveFailures = success ? 0 : consecutiveFailures + 1;
+        // Địa chỉ sai là lỗi của riêng dòng đó, không tính vào chuỗi thất bại.
+        if (!valid) continue;
+        // Lỗi lặp lại (hết hạn mức ngày, mất mạng...) thì dừng, không thử tiếp từng người.
+        consecutiveFailures = result.ok ? 0 : consecutiveFailures + 1;
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-          setSendingError(`${lastMessage} Đã dừng gửi sau ${MAX_CONSECUTIVE_FAILURES} thư thất bại liên tiếp.`);
+          setSendingError(`${result.error} Đã dừng gửi sau ${MAX_CONSECUTIVE_FAILURES} thư thất bại liên tiếp.`);
           break;
         }
 
-        await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_MS));
+        if (done < targets.length) await wait(RATE_LIMIT_MS);
       }
 
-      setSending(false);
+      setSending(null);
     },
-    [buildMessage, clubId, precheck, rows, session, supabaseConfigured, setRows]
+    [buildMessage, clubId, precheck, session, supabaseConfigured, setRows]
   );
 
+  /** Gửi thử cho chính mình. Trả về địa chỉ đã gửi, hoặc null nếu lỗi (lỗi nằm ở `sendingError`). */
   const handleSendSelf = useCallback(async (selectedRecipient: RecipientRow | null) => {
     const targetEmail = session?.user?.email;
     if (!targetEmail) {
       setSendingError("Không tìm thấy email của bạn. Vui lòng đăng nhập lại.");
-      return;
+      return null;
     }
     const blocked = precheck();
     if (blocked) {
       setSendingError(blocked);
-      return;
+      return null;
     }
 
-    setSending(true);
+    setSending("self");
     setSendingError(null);
-
-    const cleanRecipient = selectedRecipient
-      ? (Object.fromEntries(
-          Object.entries(selectedRecipient).filter(([key]) => !key.startsWith("__"))
-        ) as Record<string, string>)
-      : {};
-    const message = buildMessage(cleanRecipient);
-
-    try {
-      await sendEmail({
-        to: targetEmail,
-        from: senderFrom(session),
-        clubId,
-        ...message,
-        subject: "[TEST] " + message.subject,
-      });
-      alert("Đã gửi email test thành công đến: " + targetEmail);
-    } catch (error) {
-      setSendingError(friendlyError(error, "Gửi email test thất bại."));
-    } finally {
-      setSending(false);
-    }
+    const message = buildMessage(recipientValues(selectedRecipient));
+    const result = await postEmail({
+      to: targetEmail,
+      from: senderFrom(session),
+      clubId,
+      ...message,
+      subject: "[TEST] " + message.subject,
+    }, "Gửi email test thất bại.");
+    setSending(null);
+    if (result.ok) return targetEmail;
+    setSendingError(result.error);
+    return null;
   }, [buildMessage, clubId, precheck, session]);
 
   return {
     sending,
     progress,
     sendingError,
-    setSendingError,
     canSendBulk,
     handleSend,
-    precheck,
     handleSendSelf,
   };
 }

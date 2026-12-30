@@ -10,7 +10,8 @@ const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
 // Ghi log phía server (không ghi email/secret) rồi trả câu tiếng Việt cho client.
 function fail(scope: string, error: unknown, fallback: string, status: number) {
   const detail = error && typeof error === "object" ? error as { code?: string; message?: string } : {};
-  console.error(`[api/admin/accounts] ${scope}: ${detail.code ?? ""} ${detail.message ?? ""}`);
+  // Supabase Auth có câu lỗi chứa nguyên địa chỉ email: che trước khi ghi.
+  console.error(`[api/admin/accounts] ${scope}: ${detail.code ?? ""} ${(detail.message ?? "").replace(/\S+@\S+/g, "(email)")}`);
   return NextResponse.json({ error: friendlyError(error, fallback) }, { status });
 }
 
@@ -91,18 +92,14 @@ export async function POST(request: NextRequest) {
   }
   if (!account) return NextResponse.json({ error: "Không thể tạo hoặc tìm tài khoản." }, { status: 500 });
 
+  // Gán lỗi thì KHÔNG xóa tài khoản: Supabase gửi lại lời mời cho email đã có tài khoản chưa xác thực và trả về
+  // chính tài khoản cũ đó, có thể đang gắn với thành viên khác. Tài khoản mới còn lại vô hại, mời lại là gán được.
   const { data: duplicate } = await context.admin.from("club_members").select("id")
     .eq("club_id", clubId).eq("user_id", account.id).maybeSingle();
-  if (duplicate) {
-    if (body?.mode === "invite") await context.admin.auth.admin.deleteUser(account.id);
-    return NextResponse.json({ error: "Tài khoản này đã được gán cho thành viên khác trong CLB." }, { status: 409 });
-  }
+  if (duplicate) return NextResponse.json({ error: "Tài khoản này đã được gán cho thành viên khác trong CLB." }, { status: 409 });
   const { error: linkError } = await context.admin.from("club_members").update({ user_id: account.id })
     .eq("id", memberId).eq("club_id", clubId);
-  if (linkError) {
-    if (body?.mode === "invite") await context.admin.auth.admin.deleteUser(account.id);
-    return fail("POST link", linkError, "Không gán được tài khoản cho thành viên.", 400);
-  }
+  if (linkError) return fail("POST link", linkError, "Không gán được tài khoản cho thành viên.", 400);
   return NextResponse.json({ ok: true, invited: body?.mode === "invite" }, { status: 201 });
 }
 

@@ -6,6 +6,8 @@ import { useAuth } from "../../hooks/useAuth";
 import { safeNextPath } from "../../lib/auth/safe-next";
 import { LoginGate } from "../../components/auth/LoginGate";
 import { SetupGuide } from "../../components/auth/SetupGuide";
+import { CubeMark } from "../../components/site/CubeMark";
+import { PageTransition } from "../../components/site/PageTransition";
 
 export default function LoginPage() {
   const { session, loading, supabaseConfigured, handleLogin, lastError, setLastError } = useAuth();
@@ -30,19 +32,13 @@ export default function LoginPage() {
   }, [session, loading, router]);
 
   if (!supabaseConfigured) {
-    return <SetupGuide />;
+    return <PageTransition><main data-chapter="blue"><SetupGuide /></main></PageTransition>;
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-black">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
-          <p className="text-xs text-zinc-500 dark:text-zinc-400">Đang tải...</p>
-        </div>
-      </div>
-    );
-  }
-
-  return <LoginGate onLogin={handleLogin} lastError={lastError} />;
+  // Đã đăng nhập thì giữ màn chờ tới khi sang trang khác, không chớp lại form.
+  return <PageTransition>
+    {loading || session
+      ? <main role="status" data-chapter="blue" className="site-loading login-waiting"><CubeMark /><p>Đang tải...</p></main>
+      : <LoginGate onLogin={handleLogin} lastError={lastError} />}
+  </PageTransition>;
 }

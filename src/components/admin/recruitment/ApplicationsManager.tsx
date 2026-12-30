@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getSupabaseClient } from "../../../lib/supabase/client";
 import { getNearestCampaignId } from "../../../lib/recruitment/campaign-selection";
@@ -9,16 +9,18 @@ import { normalizeSearchText } from "../../../lib/recruitment/search";
 import { friendlyError } from "../../../lib/ui/friendly-error";
 import { APPLICATION_COLUMNS, buildApplicantRows } from "../../data/applicationRows";
 import { useCurrentAdminClub } from "../AdminClubContext";
-import { APPLICATIONS_CHANGED, notifyMembersChanged, sendToMail } from "../adminClient";
+import { APPLICATIONS_CHANGED, notifyMembersChanged, sendToMail, useLinkParams } from "../adminClient";
+import { ActionBar } from "../ui/ActionBar";
 import { ActionMenu } from "../ui/ActionMenu";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
-import { inputClass } from "../ui/Field";
+import { checkClass, inputClass } from "../ui/Field";
 import { FilterTabs } from "../ui/FilterTabs";
 import { Icon } from "../ui/Icon";
+import { Modal } from "../ui/Modal";
 import { PageHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
-import { Toast } from "../ui/Toast";
+import { StatusDot } from "../ui/StatusDot";
+import { Toast, ToastButton } from "../ui/Toast";
 import { ApplicantImportDialog } from "./ApplicantImportDialog";
 import { ApplicationDetail, type Application, type ApplicationExtra, type InterviewResult } from "./ApplicationDetail";
 import { chunk, fetchAllPages, loadApplicationAnswers } from "./loadAnswers";
@@ -27,9 +29,26 @@ type Campaign = { id: string; name: string; status: string; start_date: string |
 type Team = { id: string; name: string };
 type Position = { id: string; name: string; team_id: string | null };
 type Feedback = { text: string; undo?: Map<string, string> };
+type Question = { title: string; text: string; ok: string; run: () => void | Promise<void> };
 
-const checkboxClass = "size-4 accent-emerald-700";
+const LEAVE_MS = 280;
 const clock = (value: string) => new Date(value).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+/** `memo`: một đợt có thể tới hàng trăm đơn, duyệt một đơn chỉ được vẽ lại đúng các dòng thay đổi. */
+const ApplicationRow = memo(function ApplicationRow({ application, team, canWrite, active, checked, showStatus, gone, onOpen, onTick }: { application: Application; team: string; canWrite: boolean; active: boolean; checked: boolean; showStatus: boolean; gone: boolean; onOpen: (id: string) => void; onTick: (id: string, checked: boolean) => void }) {
+  const { id, full_name, student_code, class_name, email, submitted_at, admitted_member_id, status } = application;
+  return <li inert={gone} className={`grid transition-[grid-template-rows,opacity,translate] duration-[280ms] ease-out ${gone ? "translate-x-6 grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]"}`}>
+    <div className={`flex min-w-0 items-stretch overflow-hidden border-b border-line transition-colors duration-100 ${active ? "lg:bg-primary-soft max-lg:hover:bg-canvas" : "hover:bg-canvas"}`}>
+      {canWrite && <label className="flex w-11 shrink-0 cursor-pointer items-center pl-3"><input type="checkbox" className={checkClass} aria-label={`Chọn đơn của ${full_name || "ứng viên"}`} checked={checked} onChange={(event) => onTick(id, event.target.checked)} /></label>}
+      <button type="button" id={`application-${id}`} aria-current={active || undefined} onClick={() => onOpen(id)} className={`flex min-h-[60px] min-w-0 flex-1 items-center gap-3.5 py-2 pr-3.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary ${canWrite ? "" : "pl-3"}`}>
+        <span className="min-w-0 flex-[1.6]"><span className="block truncate font-semibold" title={full_name ?? undefined}>{full_name || "Chưa cung cấp họ tên"}</span><span className="block truncate text-[14px] text-muted"><span className="xl:hidden">{team} · </span>{[student_code, class_name].filter(Boolean).join(" · ") || email || "Chưa có MSSV"}</span></span>
+        <span className="hidden min-w-0 flex-1 truncate text-[14px] text-muted xl:block" title={team}>{team}</span>
+        <span className="shrink-0 text-right text-[14px] tabular-nums text-muted xl:min-w-24"><span className="block">{shortDate(submitted_at)}<span className="max-lg:hidden"> {clock(submitted_at)}</span></span>{admitted_member_id ? <span className="block font-semibold text-success">Đã kết nạp</span> : showStatus && <StatusDot status={status} className="text-ink" />}</span>
+        <Icon name="chevron-right" className="shrink-0 text-muted lg:hidden" />
+      </button>
+    </div>
+  </li>;
+});
 
 export function ApplicationsManager() {
   const supabase = getSupabaseClient();
@@ -42,6 +61,9 @@ export function ApplicationsManager() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
+  // Đơn vừa đổi trạng thái: đã ra khỏi danh sách, chỉ còn vẽ lại một nhịp để khép dòng lại cho êm.
+  const [leaving, setLeaving] = useState<string[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
@@ -92,6 +114,15 @@ export function ApplicationsManager() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (visible) void load(); }, [visible, load]);
 
+  // `?mo=<đơn>` từ ô Tìm nhanh, `?dot=<đợt>&tab=<trạng thái>` từ trang Tổng quan.
+  useLinkParams("/manage-clubs/recruitment/applications", loaded && applications, (params) => {
+    const target = applications.find((row) => row.id === params.get("mo"));
+    const campaign = target?.campaign_id ?? params.get("dot");
+    if (!campaigns.some((row) => row.id === campaign)) return false;
+    setCampaignFilter(campaign!); setStatusTab(target ? "all" : params.get("tab")); setOpenId(target?.id ?? null); setApplicantSearch(""); setTeamFilter("all");
+    return true;
+  });
+
   const positionById = useMemo(() => new Map(positions.map((position) => [position.id, position])), [positions]);
   const teamById = useMemo(() => new Map(teams.map((team) => [team.id, team.name])), [teams]);
   const campaignName = campaigns.find((campaign) => campaign.id === campaignFilter)?.name ?? "";
@@ -104,6 +135,7 @@ export function ApplicationsManager() {
   const defaultTab = applications.some((row) => row.campaign_id === campaignFilter && row.status === "submitted") ? "submitted" : "all";
   const tab = statusTab ?? defaultTab;
   const filtered = tab === "all" ? matching : matching.filter((application) => application.status === tab);
+  const drawn = tab === "all" ? matching : matching.filter((application) => application.status === tab || leaving.includes(application.id));
   // Chỉ thao tác trên đơn đang thấy: đơn đã tick nhưng bị bộ lọc ẩn đi thì không tính.
   const selectedRows = filtered.filter((application) => selected.includes(application.id));
   const selectedChangeable = selectedRows.filter((application) => !application.admitted_member_id);
@@ -137,6 +169,10 @@ export function ApplicationsManager() {
     })();
   }, [supabase, visible, currentId, followingId, version]);
 
+  // Thông báo cũ nằm đúng chỗ thanh "Đã chọn": hết việc để hoàn tác thì cất đi cho khỏi che.
+  const pick = useCallback((change: (value: string[]) => string[]) => { setSelected(change); setFeedback((value) => value?.undo ? value : null); }, []);
+  const tick = useCallback((id: string, checked: boolean) => pick((value) => checked ? [...value, id] : value.filter((item) => item !== id)), [pick]);
+
   // Màn hẹp: chi tiết thay chỗ danh sách, nên đưa focus theo để người dùng không bị lạc.
   const detailRef = useRef<HTMLDivElement>(null);
   const lastOpened = useRef<string | null>(null);
@@ -148,6 +184,20 @@ export function ApplicationsManager() {
     if (openedId) { window.scrollTo({ top: 0 }); detailRef.current?.focus({ preventScroll: true }); }
     else if (previous) { const row = document.getElementById(`application-${previous}`); row?.scrollIntoView({ block: "center" }); row?.focus({ preventScroll: true }); }
   }, [openedId]);
+
+  // Đổi trạng thái từ khung chi tiết: nút bị khóa lúc lưu nên mất focus, lưu xong đưa về nút chính của đơn kế tiếp để duyệt liền bằng Enter.
+  const focusNext = useRef(false);
+  useEffect(() => {
+    if (busy || !focusNext.current) return;
+    focusNext.current = false;
+    detailRef.current?.querySelector<HTMLElement>("[data-next]")?.focus({ preventScroll: true });
+  }, [busy]);
+
+  useEffect(() => {
+    if (!leaving.length) return;
+    const timer = window.setTimeout(() => setLeaving([]), LEAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
 
   /** Ghi trạng thái mới, trả về trạng thái cũ của những đơn đã đổi (để hoàn tác). null = lỗi. */
   async function writeStatuses(changes: Map<string, string>): Promise<Map<string, string> | null> {
@@ -165,6 +215,7 @@ export function ApplicationsManager() {
       if (failure) break;
     }
     const previous = new Map(applications.filter((row) => updated.has(row.id)).map((row) => [row.id, row.status]));
+    setLeaving([...updated.keys()]);
     setApplications((rows) => rows.map((row) => updated.has(row.id) ? { ...row, status: updated.get(row.id)! } : row));
     setBusy(false);
     if (updated.size) window.dispatchEvent(new Event(APPLICATIONS_CHANGED));
@@ -182,6 +233,8 @@ export function ApplicationsManager() {
     const index = current ? filtered.indexOf(current) : -1;
     const stay = (row: Application) => !ids.includes(row.id);
     const neighbour = filtered.slice(index + 1).find(stay) ?? filtered.slice(0, Math.max(index, 0)).findLast(stay);
+    // Màn hẹp thì focus theo khung chi tiết ở trên.
+    focusNext.current = rows.length === 1 && rows[0] === current && window.matchMedia("(min-width: 64rem)").matches;
     const previous = await writeStatuses(new Map(ids.map((id) => [id, status])));
     if (!previous) return;
     if (tab !== "all" && opened && previous.has(opened.id)) setOpenId(neighbour?.id ?? null);
@@ -197,9 +250,13 @@ export function ApplicationsManager() {
     setFeedback({ text: `Đã hoàn tác ${done.size} đơn.` });
   }
 
+  const askAdmit = (rows: Application[]) => setQuestion({
+    title: "Kết nạp", ok: rows.length === 1 ? "Kết nạp" : `Kết nạp ${rows.length} người`, run: () => admit(rows),
+    text: rows.length === 1 ? `Kết nạp ${rows[0].full_name || "ứng viên này"} làm thành viên CLB?` : `Kết nạp ${rows.length} ứng viên đã chọn làm thành viên CLB?`,
+  });
+
   async function admit(rows: Application[]) {
     if (!supabase || !canWrite || !rows.length) return;
-    if (!window.confirm(rows.length === 1 ? `Kết nạp ${rows[0].full_name || "ứng viên này"} làm thành viên CLB?` : `Kết nạp ${rows.length} ứng viên đã chọn làm thành viên CLB?`)) return;
     setBusy(true); setError(""); setFeedback(null);
     const { data, error: admitError } = await supabase.rpc("admit_applications", { p_application_ids: rows.map((application) => application.id) });
     setBusy(false);
@@ -215,75 +272,67 @@ export function ApplicationsManager() {
     const result = buildApplicantRows(rows, campaignName, new Map(positions.map((position) => [position.id, position.name])));
     if (!result.rows.length) { setError("Các đơn đã chọn đều không có email."); return; }
     const dropped = [result.noEmail && `${result.noEmail} đơn không có email`, result.duplicates && `${result.duplicates} email trùng`].filter(Boolean).join(" và ");
-    if (dropped && !window.confirm(`Bỏ qua ${dropped}. Tiếp tục với ${result.rows.length} người nhận?`)) return;
-    sendToMail(clubId, { columns: APPLICATION_COLUMNS, rows: result.rows });
-    router.push("/manage-clubs/mail");
+    const run = () => { sendToMail(clubId, { columns: APPLICATION_COLUMNS, rows: result.rows }); router.push("/manage-clubs/mail"); };
+    if (dropped) setQuestion({ title: "Gửi mail", text: `Bỏ qua ${dropped}. Tiếp tục với ${result.rows.length} người nhận?`, ok: "Tiếp tục", run });
+    else run();
   }
 
   const statusItems = (skip: (string | null)[]) => STATUS_ORDER.filter((status) => !skip.includes(status)).map((status) => ({ key: status, label: `Chuyển sang ${statusLabel[status]}` }));
   const filtersOn = !!search || teamFilter !== "all";
+  const next = current && nextStatus(current.status);
 
-  return <section className="mx-auto max-w-6xl p-5 sm:p-8">
-    <div className={opened ? "hidden lg:block" : ""}>
+  return <section>
+    <div className={opened ? "max-lg:hidden" : ""}>
       <PageHeader title="Đơn ứng tuyển" description="Bấm vào một đơn để đọc câu trả lời và đổi trạng thái." actions={<>
         <Button variant="ghost" icon="refresh" loading={refreshing} aria-label="Tải lại danh sách đơn" title="Tải lại" onClick={() => void load()} />
         {canWrite && <ApplicantImportDialog campaignId={campaignFilter} campaignName={campaignName} disabled={busy || loading} onError={setError} onImported={async (message) => { await load(); setFeedback({ text: message }); }} />}
       </>} />
     </div>
     {error ? <Toast tone="error" onClose={() => setError("")}>{error}</Toast>
-      : feedback && <Toast onClose={() => setFeedback(null)} action={feedback.undo && <Button size="sm" disabled={busy} onClick={() => void undo(feedback.undo!)}>Hoàn tác</Button>}>{feedback.text}</Toast>}
-    {loading ? <div role="status" aria-label="Đang tải đơn ứng tuyển" className="h-96 animate-pulse rounded-xl bg-zinc-100" />
-      : !campaigns.length ? loaded ? <Panel padded={false}><EmptyState title="Chưa có đợt tuyển nào" description="Tạo đợt tuyển ở mục Đợt tuyển, đơn ứng tuyển sẽ hiện ở đây." /></Panel> : <Panel padded={false}><EmptyState title="Chưa tải được dữ liệu" description="Kiểm tra mạng rồi thử lại." action={<Button icon="refresh" loading={refreshing} onClick={() => void load()}>Tải lại</Button>} /></Panel>
+      : feedback && <Toast onClose={() => setFeedback(null)} action={feedback.undo && <ToastButton disabled={busy} onClick={() => void undo(feedback.undo!)}>Hoàn tác</ToastButton>}>{feedback.text}</Toast>}
+    {question && <Modal title={question.title} busy={busy} onClose={() => setQuestion(null)} footer={<>
+      <Button data-autofocus="" disabled={busy} onClick={() => setQuestion(null)}>Hủy</Button>
+      <Button variant="primary" loading={busy} onClick={async () => { await question.run(); setQuestion(null); }}>{question.ok}</Button>
+    </>}>{question.text}</Modal>}
+    {loading ? <div role="status" aria-label="Đang tải đơn ứng tuyển" className="space-y-3"><div className="h-10 max-w-md animate-pulse rounded-lg bg-wash" />{Array.from({ length: 7 }, (_, index) => <div key={index} className="h-12 animate-pulse rounded-lg bg-wash" />)}</div>
+      : !campaigns.length ? loaded ? <EmptyState title="Chưa có đợt tuyển nào" description="Tạo đợt tuyển ở mục Đợt tuyển, đơn ứng tuyển sẽ hiện ở đây." /> : <EmptyState title="Chưa tải được dữ liệu" description="Kiểm tra mạng rồi thử lại." action={<Button icon="refresh" loading={refreshing} onClick={() => void load()}>Tải lại</Button>} />
       : <>
-        <div className={opened ? "hidden lg:block" : ""}>
-          <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,14rem)_minmax(0,12rem)_minmax(0,1fr)]">
-            <select aria-label="Đợt tuyển" value={campaignFilter} onChange={(event) => { setCampaignFilter(event.target.value); setStatusTab(null); setOpenId(null); }} className={`${inputClass} min-h-11 md:min-h-0`}>{campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select>
-            <select aria-label="Ban tuyển" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className={`${inputClass} min-h-11 md:min-h-0`}><option value="all">Tất cả các ban</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select>
-            <div className="relative col-span-2 sm:col-span-1"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" /><input type="search" aria-label="Tìm ứng viên" value={applicantSearch} onChange={(event) => setApplicantSearch(event.target.value)} placeholder="Tìm theo tên, MSSV hoặc lớp" className={`${inputClass} min-h-11 pl-9! md:min-h-0`} /></div>
+        <div className={opened ? "max-lg:hidden" : ""}>
+          <div className="mb-2.5 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,420px)_minmax(0,190px)_minmax(0,190px)]">
+            <div className="relative max-sm:col-span-2"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><input type="search" aria-label="Tìm ứng viên" value={applicantSearch} onChange={(event) => setApplicantSearch(event.target.value)} placeholder="Tìm theo tên, MSSV hoặc lớp" className={`${inputClass} pl-9!`} /></div>
+            <select aria-label="Đợt tuyển" value={campaignFilter} onChange={(event) => { setCampaignFilter(event.target.value); setStatusTab(null); setOpenId(null); }} className={inputClass}>{campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select>
+            <select aria-label="Ban tuyển" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)} className={inputClass}><option value="all">Tất cả các ban</option>{teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select>
           </div>
-          <Panel padded={false} className="mb-4 overflow-hidden"><FilterTabs label="Lọc theo trạng thái" value={tab} onChange={(value) => { setStatusTab(value); setOpenId(null); }} options={[...STATUS_ORDER.map((status) => ({ value: status, label: statusLabel[status], count: counts[status] })), { value: "all", label: "Tất cả", count: matching.length }]} /></Panel>
+          <FilterTabs label="Lọc theo trạng thái" value={tab} onChange={(value) => { setStatusTab(value); setOpenId(null); }} options={[...STATUS_ORDER.map((status) => ({ value: status, label: statusLabel[status], count: counts[status] })), { value: "all", label: "Tất cả", count: matching.length }]} />
         </div>
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_25rem]">
-          <div className={`min-w-0 overflow-hidden rounded-xl border border-zinc-200 bg-white ${opened ? "hidden lg:block" : ""} ${filtered.length ? "" : "lg:col-span-2"}`}>
-            {filtered.length ? <>
-              <div className="flex min-h-13 flex-wrap items-center gap-2 border-b border-zinc-100 py-2 pl-4 pr-3">
-                {canWrite && <label className="-ml-2 flex min-h-9 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm font-semibold text-zinc-900">
-                  <input type="checkbox" className={checkboxClass} checked={selectedRows.length === filtered.length} ref={(node) => { if (node) node.indeterminate = selectedRows.length > 0 && selectedRows.length < filtered.length; }} onChange={(event) => setSelected(event.target.checked ? filtered.map((row) => row.id) : [])} />
-                  <span>{selectedRows.length ? `Đã chọn ${selectedRows.length} đơn` : <><span className="sr-only">Chọn tất cả </span>{filtered.length} đơn</>}</span>
-                </label>}
-                {!canWrite && <p className="text-sm font-semibold text-zinc-900">{filtered.length} đơn</p>}
-                {selectedRows.length > 0 && <div className="ml-auto flex flex-wrap items-center gap-2">
-                  {can("mail") && <Button size="sm" icon="mail" disabled={busy} onClick={() => mailTo(selectedRows)}>Gửi mail</Button>}
-                  {selectedChangeable.length > 0 && <ActionMenu size="sm" label="Đổi trạng thái" disabled={busy} items={statusItems([tab])} onSelect={(status) => void changeStatus(selectedChangeable, status)} />}
-                  {selectedAdmittable.length > 0 && <Button size="sm" icon="check" loading={busy} onClick={() => void admit(selectedAdmittable)}>Kết nạp {selectedAdmittable.length} người</Button>}
-                </div>}
-              </div>
-              <ul className="divide-y divide-zinc-100">{filtered.map((application) => {
-                const active = application.id === current?.id;
-                const note = application.admitted_member_id ? "Đã kết nạp" : tab === "all" ? statusLabel[application.status] ?? application.status : null;
-                const team = teamName(application);
-                return <li key={application.id} className={`flex items-stretch ${active ? "lg:bg-emerald-50" : ""}`}>
-                  {canWrite && <label className="flex w-11 shrink-0 cursor-pointer items-center justify-center pl-1"><input type="checkbox" className={checkboxClass} aria-label={`Chọn đơn của ${application.full_name || "ứng viên"}`} checked={selected.includes(application.id)} onChange={(event) => setSelected((value) => event.target.checked ? [...value, application.id] : value.filter((id) => id !== application.id))} /></label>}
-                  <button type="button" id={`application-${application.id}`} aria-current={active || undefined} onClick={() => setOpenId(application.id)} className={`flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pr-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 ${canWrite ? "pl-1" : "pl-4"} ${active ? "" : "hover:bg-zinc-50"}`}>
-                    <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-zinc-900">{application.full_name || "Chưa cung cấp họ tên"}</span><span className="block truncate text-xs text-zinc-500"><span className="xl:hidden">{team} · </span>{[application.student_code, application.class_name].filter(Boolean).join(" · ") || application.email || "Chưa có MSSV"}</span></span>
-                    <span className="hidden w-32 shrink-0 truncate text-[13px] text-zinc-700 xl:block">{team}</span>
-                    <span className="shrink-0 text-right text-xs tabular-nums text-zinc-600"><span className="block">{shortDate(application.submitted_at)}<span className="hidden sm:inline"> {clock(application.submitted_at)}</span></span>{note && <span className={`block ${application.admitted_member_id ? "font-medium text-emerald-800" : "text-zinc-500"}`}>{note}</span>}</span>
-                    <Icon name="chevron-right" className="shrink-0 text-zinc-400 lg:hidden" />
-                  </button>
-                </li>;
-              })}</ul>
-            </> : <EmptyState title={filtersOn ? "Không có đơn nào khớp bộ lọc" : tab === "all" ? "Đợt này chưa có đơn nào" : `Không còn đơn nào ở "${statusLabel[tab]}"`} description={filtersOn ? "Thử từ khóa khác hoặc bỏ lọc ban." : undefined} action={filtersOn ? <Button onClick={() => { setApplicantSearch(""); setTeamFilter("all"); }}>Bỏ bộ lọc</Button> : tab !== "all" && matching.length > 0 ? <Button onClick={() => setStatusTab("all")}>Xem tất cả {matching.length} đơn</Button> : undefined} />}
+        {filtered.length ? <div className="border-line lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:border-b xl:grid-cols-[minmax(0,1fr)_420px]">
+          <div className={`min-w-0 ${opened ? "max-lg:hidden" : ""}`}>
+            <div className="flex min-h-11 items-center border-b border-line text-[14px] font-medium text-muted">
+              {canWrite ? <label className="flex min-h-11 cursor-pointer items-center gap-[15px] pl-3 pr-3">
+                <input type="checkbox" className={checkClass} checked={selectedRows.length === filtered.length} ref={(node) => { if (node) node.indeterminate = selectedRows.length > 0 && selectedRows.length < filtered.length; }} onChange={(event) => pick(() => event.target.checked ? filtered.map((row) => row.id) : [])} />
+                <span><span className="sr-only">Chọn tất cả </span>{filtered.length} đơn</span>
+              </label> : <p className="pl-3">{filtered.length} đơn</p>}
+            </div>
+            <ul>{drawn.map((application) => <ApplicationRow key={application.id} application={application} team={teamName(application)} canWrite={canWrite} active={application.id === current?.id} checked={selected.includes(application.id)} showStatus={tab === "all"} gone={tab !== "all" && application.status !== tab} onOpen={setOpenId} onTick={tick} />)}</ul>
           </div>
-          {current && <div ref={detailRef} tabIndex={-1} className={`min-w-0 outline-none lg:sticky lg:top-4 ${opened ? "" : "hidden lg:block"}`}>
-            <Button variant="ghost" className="-ml-3 mb-2 min-h-11 lg:hidden" onClick={() => setOpenId(null)}><Icon name="chevron-right" className="rotate-180" />Danh sách đơn</Button>
-            <ApplicationDetail key={current.id} application={current} positionName={positionById.get(current.position_id)?.name ?? "Vị trí đã xóa"} teamName={teamName(current)} extra={extras[current.id]}
+          {current && <div className={`min-w-0 lg:border-l lg:border-line lg:pl-5 lg:pt-5 xl:pl-7 ${opened ? "" : "max-lg:hidden"}`}><div ref={detailRef} tabIndex={-1} className="outline-none lg:sticky lg:top-5">
+            <Button variant="ghost" size="sm" icon="arrow-left" className="-ml-2.5 mb-3 lg:hidden" onClick={() => setOpenId(null)}>Danh sách đơn</Button>
+            <ApplicationDetail application={current} positionName={positionById.get(current.position_id)?.name ?? "Vị trí đã xóa"} teamName={teamName(current)} extra={extras[current.id]}
               actions={canWrite && !current.admitted_member_id && <>
-                {nextStatus(current.status) && <Button variant="primary" className="min-h-11 lg:min-h-0" loading={busy} onClick={() => void changeStatus([current], nextStatus(current.status)!)}>Chuyển sang {statusLabel[nextStatus(current.status)!]}</Button>}
-                {current.status === "passed" && <Button variant="primary" icon="check" className="min-h-11 lg:min-h-0" loading={busy} onClick={() => void admit([current])}>Kết nạp</Button>}
-                <ActionMenu className="min-h-11 lg:min-h-0" label={nextStatus(current.status) || current.status === "passed" ? "Khác" : "Đổi trạng thái"} disabled={busy} items={statusItems([current.status, nextStatus(current.status)])} onSelect={(status) => void changeStatus([current], status)} />
+                {/* Lưu xong focus nhảy sang đơn kế tiếp: giữ phím Enter không được đổi liền nhiều đơn. */}
+                {next && <Button variant="primary" data-next="" loading={busy} onKeyDown={(event) => { if (event.repeat && event.key === "Enter") event.preventDefault(); }} onClick={() => void changeStatus([current], next)}>Chuyển sang {statusLabel[next]}</Button>}
+                {current.status === "passed" && <Button variant="primary" data-next="" icon="check" loading={busy} onClick={() => askAdmit([current])}>Kết nạp</Button>}
+                <ActionMenu label={next || current.status === "passed" ? "Khác" : "Đổi trạng thái"} disabled={busy} items={statusItems([current.status, next])} onSelect={(status) => void changeStatus([current], status)} />
               </>} />
-          </div>}
-        </div>
+          </div></div>}
+        </div> : <EmptyState title={filtersOn ? "Không có đơn nào khớp bộ lọc" : tab === "all" ? "Đợt này chưa có đơn nào" : `Không còn đơn nào ở "${statusLabel[tab]}"`} description={filtersOn ? "Thử từ khóa khác hoặc bỏ lọc ban." : undefined} action={filtersOn ? <Button onClick={() => { setApplicantSearch(""); setTeamFilter("all"); }}>Bỏ bộ lọc</Button> : tab !== "all" && matching.length > 0 ? <Button onClick={() => setStatusTab("all")}>Xem tất cả {matching.length} đơn</Button> : undefined} />}
+        {/* display: contents để thanh vẫn dính đáy theo cả trang, nhưng ẩn được khi điện thoại đang xem chi tiết. */}
+        {selectedRows.length > 0 && <div className={`contents ${opened ? "max-lg:hidden" : ""}`}><ActionBar label={`Đã chọn ${selectedRows.length} đơn`}>
+          {selectedAdmittable.length > 0 && <Button icon="check" disabled={busy} onClick={() => askAdmit(selectedAdmittable)}>Kết nạp {selectedAdmittable.length} người</Button>}
+          {selectedChangeable.length > 0 && <ActionMenu label="Đổi trạng thái" disabled={busy} items={statusItems([tab])} onSelect={(status) => void changeStatus(selectedChangeable, status)} />}
+          {can("mail") && <Button icon="mail" disabled={busy} onClick={() => mailTo(selectedRows)}>Gửi mail</Button>}
+          <Button variant="inverse" onClick={() => setSelected([])}>Bỏ chọn</Button>
+        </ActionBar></div>}
       </>}
   </section>;
 }

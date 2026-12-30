@@ -1,0 +1,53 @@
+@layer components {
+  .frame { display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: calc(100svh - var(--nav-h)); }
+  .frame p { margin: 0; }
+  .frame-art { background: var(--chapter); padding: 32px var(--gutter) 48px; }
+  .frame-art .site-mark { --mark: #ffe27a; width: min(260px, 60%); margin: 12vh auto 0; }
+  /* Bên phải dài hơn khi có ảnh kết quả: khung ảnh đứng yên để vẫn nhìn thấy lúc căn. */
+  .frame-stage { position: sticky; top: calc(var(--nav-h) + 32px); display: grid; width: min(100%, 520px, 100svh - var(--nav-h) - 130px); gap: 14px; margin: clamp(0px, 5vh, 56px) auto 0; }
+  .frame-stage > p { text-align: center; font-weight: 500; }
+  .frame-canvas { position: relative; aspect-ratio: 1; border: 12px solid #fff; background: #fff; }
+  .frame-canvas canvas { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* Chỉ giữ cử chỉ vuốt khi đã có ảnh để kéo; chưa có ảnh thì vuốt lên khung vẫn cuộn được trang. */
+  .frame-canvas canvas[data-ready] { cursor: grab; touch-action: none; }
+  .frame-canvas canvas[data-ready]:active { cursor: grabbing; }
+  .frame-canvas p { position: absolute; inset: 0 24px; display: grid; place-items: center; font-weight: 600; text-align: center; pointer-events: none; }
+
+  .frame-panel { display: grid; min-width: 0; max-width: 720px; align-content: center; gap: 36px; padding: clamp(28px, 4vw, 64px) clamp(16px, 5vw, 88px) 48px; }
+  .frame-panel header { display: grid; gap: 12px; overflow-wrap: anywhere; }
+  .frame-panel .site-h1 { font-size: clamp(34px, 4.4vw, 68px); }
+  .frame-panel section { display: grid; justify-items: start; gap: 14px; }
+  .frame-panel section > * { max-width: 100%; }
+  .frame-panel section > div { width: 100%; }
+  .frame-panel section[data-off] .site-h3 { color: var(--color-muted); }
+  .frame-pick { cursor: pointer; }
+  .frame-pick:has(:focus-visible) { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+  .frame-zoom { background: var(--color-canvas); touch-action: manipulation; }
+  .frame-zoom:disabled { opacity: .4; }
+  @media (hover: hover) { .frame-zoom:not(:disabled):hover { background: var(--color-active); } }
+
+  .frame-range { display: block; width: 100%; height: 44px; margin: 0; appearance: none; background: none; cursor: pointer; }
+  .frame-range:disabled { cursor: not-allowed; opacity: .4; }
+  .frame-range::-webkit-slider-runnable-track { height: 6px; background: #c9d5e4; }
+  .frame-range::-moz-range-track { height: 6px; background: #c9d5e4; }
+  .frame-range::-webkit-slider-thumb { width: 28px; height: 28px; margin-top: -11px; appearance: none; background: var(--color-ink); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+  .frame-range::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 0; background: var(--color-ink); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+
+  .frame-result { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; scroll-margin-block: 24px; background: var(--color-success-soft); padding: 20px; }
+  .frame-result img { width: 150px; aspect-ratio: 1; border-radius: 50%; }
+  .frame-result > div { display: grid; min-width: 0; flex: 1 1 230px; justify-items: start; gap: 12px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .frame-wait path { animation: site-load 1.2s var(--ease-in-out) infinite; }
+    .frame-wait path:nth-child(2) { animation-delay: .16s; }
+    .frame-wait path:nth-child(3) { animation-delay: .32s; }
+  }
+  @media (max-width: 900px) {
+    .frame { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .frame-art { padding: 8px 16px 20px; }
+    .frame-art > .site-mark { width: 120px; margin: 12px auto; }
+    .frame-stage { position: static; width: min(100%, 460px); margin-top: 0; }
+    .frame-canvas { border-width: 8px; }
+    .frame-panel { max-width: none; align-content: start; }
+  }
+}

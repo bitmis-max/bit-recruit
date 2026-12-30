@@ -68,22 +68,20 @@ export async function createOrLinkMemberAccount(
   }
   if (!created && !isLinkableUser(account)) return { ok: false, httpStatus: 409, message: UNVERIFIED_ACCOUNT_MESSAGE };
 
-  const rollback = async () => {
-    if (created) {
-      await admin.auth.admin.deleteUser(account!.id);
-      index?.delete(email.toLowerCase());
-    }
-  };
   const { data: duplicate } = await admin.from("club_members").select("id")
     .eq("club_id", clubId).eq("user_id", account.id).maybeSingle();
-  if (duplicate) {
-    await rollback();
-    return { ok: false, httpStatus: 409, message: "Tài khoản này đã được gán cho thành viên khác trong CLB." };
-  }
+  if (duplicate) return { ok: false, httpStatus: 409, message: "Tài khoản này đã được gán cho thành viên khác trong CLB." };
   const { error: linkError } = await admin.from("club_members").update({ user_id: account.id })
     .eq("id", memberId).eq("club_id", clubId);
   if (linkError) {
-    await rollback();
+    // Chỉ dọn tài khoản do chính lần gọi này tạo và chưa ai dùng: yêu cầu khác chạy cùng lúc có thể vừa gắn nó.
+    if (created) {
+      const { data: used, error: usedError } = await admin.from("club_members").select("id").eq("user_id", account.id).limit(1);
+      if (!usedError && !used.length) {
+        await admin.auth.admin.deleteUser(account.id);
+        index?.delete(email.toLowerCase());
+      }
+    }
     return { ok: false, httpStatus: 400, message: "Không gán được tài khoản cho thành viên." };
   }
   return { ok: true, status: created ? "created" : "linked", userId: account.id };

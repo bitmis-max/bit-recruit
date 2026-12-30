@@ -1,15 +1,18 @@
 import Image from "next/image";
 import { Suspense } from "react";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
-import { FlipClockCountdown } from "../home/FlipClockCountdown";
+import { RegisterStrip } from "../home/RegisterStrip";
 import { pickOpenCampaign, type OpenCampaignState } from "../home/openCampaign";
-import { ClubTeamCards, type ClubTeam } from "./ClubTeamCards";
+import { PageTransition } from "../site/PageTransition";
+import { ClubTeams, type ClubTeam } from "./ClubTeams";
+import "./clubs.css";
 
 async function ClubsLoadedSections() {
   const supabase = await createSupabaseServerClient();
   let teams: ClubTeam[] = [];
   let loadError = false;
   let campaign: OpenCampaignState = { open: false, deadline: null };
+  const now = new Date();
 
   if (supabase) {
     const { data: club, error: clubError } = await supabase.from("clubs")
@@ -21,16 +24,15 @@ async function ClubsLoadedSections() {
     if (clubError) {
       loadError = true;
     } else if (club) {
-      const now = new Date().toISOString();
       const [teamResult, campaignResult] = await Promise.all([
         supabase.from("teams").select("id,name,description,image_url,duties,fit_for").eq("club_id", club.id).order("name"),
         supabase.from("recruitment_campaigns").select("end_date").eq("club_id", club.id).eq("status", "open")
-          .or(`start_date.is.null,start_date.lte.${now}`)
+          .or(`start_date.is.null,start_date.lte.${now.toISOString()}`)
           .order("start_date", { ascending: false, nullsFirst: false }).limit(20),
       ]);
       teams = (teamResult.data ?? []) as ClubTeam[];
       loadError = Boolean(teamResult.error);
-      campaign = pickOpenCampaign(campaignResult.data, new Date(now));
+      campaign = pickOpenCampaign(campaignResult.data, now);
     } else {
       loadError = true;
     }
@@ -40,34 +42,23 @@ async function ClubsLoadedSections() {
 
   return (
     <>
-      <section id="cac-ban" className="clubs-structure-section" aria-labelledby="clubs-teams-title">
-        <div className="clubs-structure-inner">
-          <h2 id="clubs-teams-title">Các ban trong CLB</h2>
-          <ClubTeamCards teams={teams} loadError={loadError} />
-        </div>
-      </section>
-
-      <section className="about-cta">
-        <div className="about-cta-heading"><h2><span className="about-cta-lead">Bạn đã sẵn sàng?</span> Hẹn gặp bạn tại BIT.</h2></div>
-        <FlipClockCountdown campaign={campaign} />
-      </section>
+      <ClubTeams teams={teams} loadError={loadError} />
+      <RegisterStrip campaign={campaign} serverNow={now.getTime()} />
     </>
   );
 }
 
 export function ClubsPage() {
   return (
-    <main className="clubs-page">
-      <section className="clubs-hero" aria-labelledby="clubs-title">
-        <div className="clubs-hero-copy">
-          <h1 id="clubs-title">Nhiều ban, một bản giao hưởng</h1>
-          <p>Được thành lập vào năm 2010, trải qua hơn 15 năm hoạt động và phát triển, BIT được vận hành bởi các ban thành viên cùng phối hợp trong học tập, tổ chức hoạt động và phát triển cộng đồng.</p>
-        </div>
-        <div className="clubs-hero-media">
-          <Image src="/hero/1.jpg" alt="Các thành viên CLB Tin học Ngân hàng BIT" fill priority sizes="(max-width: 860px) 100vw, 55vw" />
-        </div>
-      </section>
-      <Suspense fallback={null}><ClubsLoadedSections /></Suspense>
-    </main>
+    <PageTransition>
+      <main data-chapter="blue">
+        <header className="clubs-head">
+          <h1 className="site-h1 site-rise"><span><span>Nhiều ban, một bản giao hưởng</span></span></h1>
+          <p className="site-lead site-after">Được thành lập vào năm 2010, trải qua hơn 15 năm hoạt động và phát triển, BIT được vận hành bởi các ban thành viên cùng phối hợp trong học tập, tổ chức hoạt động và phát triển cộng đồng.</p>
+        </header>
+        <figure className="clubs-photo"><Image src="/hero/2.png" alt="Các thành viên CLB Tin học Ngân hàng BIT" width={1920} height={1080} preload sizes="96vw" /></figure>
+        <Suspense fallback={<div className="min-h-svh" />}><ClubsLoadedSections /></Suspense>
+      </main>
+    </PageTransition>
   );
 }

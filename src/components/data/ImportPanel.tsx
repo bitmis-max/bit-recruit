@@ -4,16 +4,20 @@ import { useCallback, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { parseFile, type ParsedData } from "../../lib/files/parse";
 import type { EmailImageAsset } from "../../lib/email/template";
+import { checkImageSize } from "../../hooks/useSender";
 import { friendlyError } from "../../lib/ui/friendly-error";
 import { Button } from "../admin/ui/Button";
+import { Drawer } from "../admin/ui/Drawer";
 import { Notice } from "../admin/ui/Notice";
 import { ApplicationImport } from "./ApplicationImport";
 
 export type ImportPanelProps = {
-  onDataParsed: (data: ParsedData, file?: File) => void;
+  onDataParsed: (data: ParsedData) => void;
   /** CLB đang chọn (để import đơn ứng tuyển). */
   clubId: string;
   externalError?: string | null;
+  /** Đã có người nhận: thu gọn ô thả file. */
+  compact: boolean;
 };
 
 async function readImageFile(file: File): Promise<EmailImageAsset> {
@@ -47,7 +51,7 @@ async function readImageFile(file: File): Promise<EmailImageAsset> {
 }
 
 /** Nội dung bước 1 (nhập người nhận). Panel và bảng người nhận do MailMergeApp bọc. */
-export function ImportPanel({ onDataParsed, clubId, externalError }: ImportPanelProps) {
+export function ImportPanel({ onDataParsed, clubId, externalError, compact }: ImportPanelProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +69,7 @@ export function ImportPanel({ onDataParsed, clubId, externalError }: ImportPanel
       try {
         const parsed = await parseFile(file);
         setWarning(parsed.warnings?.join(" ") ?? null);
-        onDataParsed(parsed, file);
+        onDataParsed(parsed);
       } catch (err) {
         setError(friendlyError(err, "Không đọc được file. Hãy kiểm tra định dạng CSV hoặc Excel."));
       }
@@ -100,14 +104,14 @@ export function ImportPanel({ onDataParsed, clubId, externalError }: ImportPanel
     XLSX.writeFile(wb, "bit_mail_template.xlsx");
   };
 
-  const shownError = externalError ?? error;
+  const shownError = error ?? externalError;
 
   return (
-    <div className="p-4 sm:p-5">
+    <div className={compact ? "py-3" : "py-5"}>
       {shownError ? <Notice tone="error">{shownError}</Notice> : warning ? <Notice tone="warning">{warning}</Notice> : null}
       <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-4 transition-colors ${
-          isDragging ? "border-emerald-500 bg-emerald-50" : "border-zinc-300"
+        className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-lg border border-dashed transition-colors ${compact ? "px-3.5 py-3" : "px-4 py-5"} ${
+          isDragging ? "border-primary bg-primary-soft" : "border-line-strong"
         }`}
         onDragOver={(event) => {
           event.preventDefault();
@@ -121,10 +125,10 @@ export function ImportPanel({ onDataParsed, clubId, externalError }: ImportPanel
         }}
       >
         <div className="min-w-0">
-          <p className="break-words text-sm font-medium text-zinc-800">
+          <p className="text-sm font-semibold text-ink [overflow-wrap:anywhere]">
             {fileName ? `Đã chọn: ${fileName}` : "Kéo thả file CSV hoặc XLSX vào đây"}
           </p>
-          <p className="mt-0.5 text-xs text-zinc-500">Tự động đọc tiêu đề cột. Cần có cột email.</p>
+          <p className="mt-0.5 text-xs text-muted">Tự động đọc tiêu đề cột. Cần có cột email.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -134,47 +138,44 @@ export function ImportPanel({ onDataParsed, clubId, externalError }: ImportPanel
             aria-hidden="true"
             accept=".csv,.xlsx,.xls"
             ref={dataInputRef}
-            onChange={(event) => void handleFiles(event.target.files)}
+            onChange={(event) => { void handleFiles(event.target.files); event.target.value = ""; }}
           />
-          <Button variant="secondary" icon="upload" onClick={() => dataInputRef.current?.click()}>Chọn file</Button>
-          <Button variant="secondary" icon="users" aria-expanded={showApplications} onClick={() => setShowApplications((open) => !open)}>
+          <Button size="sm" icon="upload" onClick={() => dataInputRef.current?.click()}>Chọn file</Button>
+          <Button size="sm" icon="users" aria-haspopup="dialog" onClick={() => setShowApplications(true)}>
             Import đơn ứng tuyển
           </Button>
-          <Button variant="ghost" icon="arrow-down" onClick={handleDownloadTemplate}>Mẫu Excel</Button>
+          <Button variant="ghost" size="sm" icon="arrow-down" onClick={handleDownloadTemplate}>Mẫu Excel</Button>
         </div>
       </div>
-      {showApplications ? (
+      <Drawer open={showApplications} title="Import đơn ứng tuyển" onClose={() => setShowApplications(false)}>
         <ApplicationImport
           clubId={clubId}
           onImport={(data) => { setError(null); setWarning(null); setFileName(null); onDataParsed(data); }}
           onClose={() => setShowApplications(false)}
         />
-      ) : null}
+      </Drawer>
     </div>
   );
 }
 
 /** Ảnh đính kèm (không bắt buộc) cho bước soạn thư. */
-export function ImageImport({ onImageParsed }: { onImageParsed: (image: EmailImageAsset) => void }) {
-  const [imageName, setImageName] = useState<string | null>(null);
+export function ImageImport({ image, onChange }: { image: EmailImageAsset | null; onChange: (image: EmailImageAsset | null) => void }) {
   const [imageError, setImageError] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
-  const handleImageFiles = useCallback(
-    async (files: FileList | null) => {
-      if (!files || files.length === 0) return;
-      const file = files[0];
-      setImageError(null);
-      setImageName(file.name);
-      try {
-        const image = await readImageFile(file);
-        onImageParsed(image);
-      } catch (err) {
-        setImageError(friendlyError(err, "Không đọc được file ảnh."));
-      }
-    },
-    [onImageParsed]
-  );
+  async function handleImageFiles(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setImageError(null);
+    try {
+      const next = await readImageFile(file);
+      const tooLarge = checkImageSize(next);
+      if (tooLarge) setImageError(tooLarge);
+      else onChange(next);
+    } catch (err) {
+      setImageError(friendlyError(err, "Không đọc được file ảnh."));
+    }
+  }
 
   return (
     <div>
@@ -186,11 +187,12 @@ export function ImageImport({ onImageParsed }: { onImageParsed: (image: EmailIma
           tabIndex={-1}
           aria-hidden="true"
           accept="image/*,.svg"
-          onChange={(event) => void handleImageFiles(event.target.files)}
+          onChange={(event) => { void handleImageFiles(event.target.files); event.target.value = ""; }}
         />
-        <Button variant="secondary" size="sm" icon="upload" onClick={() => imageInputRef.current?.click()}>Chọn ảnh đính kèm</Button>
-        <span className="min-w-0 break-words text-xs text-zinc-500">
-          {imageName ? `Đã chọn: ${imageName}` : "Chưa có ảnh nào được chọn."} Hỗ trợ PNG, JPG, WebP, SVG. SVG có thể dùng biến {"{"}var{"}"}.
+        <Button size="sm" icon="image" onClick={() => imageInputRef.current?.click()}>Chọn ảnh đính kèm</Button>
+        {image && <Button variant="ghost" size="sm" onClick={() => onChange(null)}>Bỏ chọn</Button>}
+        <span className="min-w-0 basis-60 grow text-xs text-muted [overflow-wrap:anywhere]">
+          {image ? `Đã chọn: ${image.name}` : "Chưa có ảnh nào được chọn."} Hỗ trợ PNG, JPG, WebP, SVG. SVG có thể dùng biến {"{"}var{"}"}.
         </span>
       </div>
       {imageError ? <Notice tone="error" className="mt-3 mb-0!">{imageError}</Notice> : null}

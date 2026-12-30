@@ -1,18 +1,22 @@
-import Link from "next/link";
-import { Suspense } from "react";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import ApplyForm from "../../../../components/ApplyForm";
-import { RecruitmentHero } from "../../../../components/recruitment/RecruitmentHero";
+import { ApplyAside } from "../../../../components/apply/ApplyAside";
+import { PageTransition } from "../../../../components/site/PageTransition";
 import { createSupabaseServerClient } from "../../../../lib/supabase/server";
 import type { ApplicationForm, FormQuestion } from "../../../../lib/recruitment/types";
 import { choosableSessions, type PublicSession } from "../../../../lib/recruitment/pipeline";
 
-async function ApplyContent({ params }: { params: Promise<{ id: string }> }) {
+function ApplyShell({ children }: { children: ReactNode }) {
+  return <PageTransition><main data-chapter="red" className="apply">{children}</main></PageTransition>;
+}
+
+export default async function ApplyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
-    return <div className="mx-auto max-w-3xl p-8">Chưa cấu hình kết nối Supabase. Vui lòng thử lại sau.</div>;
+    return <ApplyShell><ApplyAside /><div className="apply-main"><p className="site-notice site-notice-warm">Chưa cấu hình kết nối Supabase. Vui lòng thử lại sau.</p></div></ApplyShell>;
   }
 
   const { data: position } = await supabase
@@ -26,7 +30,7 @@ async function ApplyContent({ params }: { params: Promise<{ id: string }> }) {
   const campaign = Array.isArray(position.recruitment_campaigns)
     ? position.recruitment_campaigns[0]
     : position.recruitment_campaigns;
-  const now = Date.now();
+  const now = new Date().getTime();
   if ((campaign?.start_date && new Date(campaign.start_date).getTime() > now) ||
       (campaign?.end_date && new Date(campaign.end_date).getTime() < now)) notFound();
 
@@ -58,30 +62,13 @@ async function ApplyContent({ params }: { params: Promise<{ id: string }> }) {
     interviewSessions = choosableSessions(sessionRows ?? []);
   }
 
+  const heading = { id: position.id, name: position.name, description: form?.description };
   return (
-    <div>
-      <div className="recruitment-form-content">
-        <Link href="/positions" className="recruitment-back-link">← Quay lại các ban đang tuyển</Link>
-        <div className="recruitment-form-heading">
-          <p className="recruitment-eyebrow">VỊ TRÍ ỨNG TUYỂN</p>
-          <h2>{position.name}</h2>
-          {form?.description && <p>{form.description}</p>}
-        </div>
-        {!form ? (
-          <div role="alert" className="recruitment-alert recruitment-alert-warm">Ban này chưa được liên kết với biểu mẫu ứng tuyển. Vui lòng liên hệ ban tuyển thành viên.</div>
-        ) : (
-          <ApplyForm position={{ id: position.id, name: position.name }} questions={questions} interviewSessions={interviewSessions} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-export default function ApplyPage({ params }: { params: Promise<{ id: string }> }) {
-  return (
-    <main className="recruitment-page">
-      <RecruitmentHero title="Đơn ứng tuyển" subtitle="Hãy cho chúng mình biết thêm về bạn qua biểu mẫu bên dưới nhé." />
-      <Suspense fallback={null}><ApplyContent params={params} /></Suspense>
-    </main>
+    <ApplyShell>
+      {!form ? <>
+        <ApplyAside position={heading} />
+        <div className="apply-main"><p role="alert" className="site-notice site-notice-warm">Ban này chưa được liên kết với biểu mẫu ứng tuyển. Vui lòng liên hệ ban tuyển thành viên.</p></div>
+      </> : <ApplyForm position={heading} questions={questions} interviewSessions={interviewSessions} />}
+    </ApplyShell>
   );
 }

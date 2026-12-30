@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { EmailEditor } from "./email/EmailEditor";
 import { VariableSidebar } from "./email/VariableSidebar";
 import { ConnectGoogleMailButton, type GmailMessage } from "./email/ConnectGoogleMailButton";
@@ -8,7 +8,7 @@ import { ImageImport, ImportPanel } from "./data/ImportPanel";
 import { RecipientsTable } from "./data/RecipientsTable";
 import { SendControls } from "./campaign/SendControls";
 import { PreviewPanel } from "./campaign/PreviewPanel";
-import { interpolateTemplate, type EmailImageAsset } from "../lib/email/template";
+import { interpolateSubject, interpolateTemplate, type EmailImageAsset } from "../lib/email/template";
 import type { ParsedData } from "../lib/files/parse";
 
 import { useAuth } from "../hooks/useAuth";
@@ -19,16 +19,17 @@ import { SetupGuide } from "./auth/SetupGuide";
 import { useCurrentAdminClub } from "./admin/AdminClubContext";
 import { MAIL_RECIPIENTS_READY, takeMailRecipients } from "./admin/adminClient";
 import { Button } from "./admin/ui/Button";
+import { Drawer, drawerActions } from "./admin/ui/Drawer";
 import { Field, inputClass } from "./admin/ui/Field";
-import { Notice } from "./admin/ui/Notice";
+import { Modal } from "./admin/ui/Modal";
 import { PageHeader } from "./admin/ui/PageHeader";
 import { Panel } from "./admin/ui/Panel";
-
-const selectClass = "h-[30px] w-full rounded-lg border border-zinc-300 bg-white px-2 text-[13px] text-zinc-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20 sm:w-44";
+import { Toast } from "./admin/ui/Toast";
 
 export function MailMergeApp() {
   const {
     session,
+    loading,
     supabaseConfigured,
     lastError: authError,
   } = useAuth();
@@ -50,13 +51,33 @@ export function MailMergeApp() {
     handleTemplateSelect,
   } = useTemplates(clubId);
 
-  const [gmailMessage, setGmailMessage] = useState<GmailMessage | null>(null);
+  // Kết quả kết nối Gmail và gửi thử: báo nổi ở đáy màn hình.
+  const [message, setMessage] = useState<GmailMessage | null>(null);
+  const [incoming, setIncoming] = useState<ParsedData | null>(null);
+  const [templateDialog, setTemplateDialog] = useState<"create" | "delete" | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importedImage, setImportedImage] = useState<EmailImageAsset | null>(null);
   const [variableValues, setVariableValues] = useState<Record<string, string>>({});
   const [insertVariable, setInsertVariable] = useState<
     (variable: string) => void
   >(() => () => undefined);
+
+  const selectedRecipient = useMemo(
+    () => rows.find((row) => row.__id === selectedId) ?? null,
+    [rows, selectedId]
+  );
+
+  const variables = useMemo(() => {
+    const sample = rows[0];
+    if (!sample) return [];
+    return Object.keys(sample).filter((key) => !key.startsWith("__"));
+  }, [rows]);
+
+  // Giá trị nhập tay chỉ dùng cho biến không có trong danh sách: biến có cột riêng thì mỗi người một giá trị.
+  const overrides = useMemo(
+    () => Object.fromEntries(Object.entries(variableValues).filter(([key, value]) => value !== "" && !variables.includes(key))),
+    [variableValues, variables]
+  );
 
   const {
     sending,
@@ -74,7 +95,7 @@ export function MailMergeApp() {
     subject,
     html,
     importedImage,
-    variableValues,
+    variableValues: overrides,
   });
 
   const lastError = authError || sendingError;
@@ -88,28 +109,29 @@ export function MailMergeApp() {
     []
   );
 
-  const handleDataParsed = useCallback((data: ParsedData, file?: File) => {
+  const handleDataParsed = useCallback((data: ParsedData) => {
+    if (sending) {
+      setImportError("Đang gửi thư nên chưa nhận danh sách mới. Hãy chờ gửi xong rồi chọn lại.");
+      return;
+    }
     setImportError(null);
-    const hasEmail = data.columns.some(
-      (column) => column.toLowerCase() === "email"
-    );
-    if (!hasEmail) {
+    const emailColumn = data.columns.find((column) => column === "email") ?? data.columns.find((column) => column.toLowerCase() === "email");
+    if (!emailColumn) {
       setRows([]);
       setSelectedId(null);
       setImportError("File phải có cột 'email' để gửi.");
       return;
     }
-    const hydratedRows = data.rows.map((row, index) => ({
+    // Phần gửi đọc cột tên `email`, nên cột "Email" hay "EMAIL" được đổi về đúng tên này.
+    const hydratedRows = data.rows.map(({ [emailColumn]: email, ...rest }, index) => ({
+      email,
+      ...rest,
       __id: `${index}-${Date.now()}`,
       __status: "pending" as const,
-      ...row,
     }));
     setRows(hydratedRows);
     setSelectedId(hydratedRows[0]?.__id ?? null);
-    if (file) {
-      void file;
-    }
-  }, [setRows, setSelectedId]);
+  }, [sending, setRows, setSelectedId]);
 
   // Nhận danh sách gửi từ màn Đơn ứng tuyển (tab này có thể chưa mở hoặc đang giữ sẵn dữ liệu).
   const receive = useRef(() => {});
@@ -117,9 +139,8 @@ export function MailMergeApp() {
     receive.current = () => {
       const data = takeMailRecipients(clubId);
       if (!data) return;
-      if (sending) { setImportError("Đang gửi thư nên chưa nhận danh sách mới. Hãy chờ gửi xong rồi chọn lại."); return; }
-      if (rows.length && !window.confirm(`Gửi mail đang có ${rows.length} người nhận. Thay bằng ${data.rows.length} người vừa chọn?`)) return;
-      handleDataParsed(data);
+      if (rows.length && !sending) setIncoming(data);
+      else handleDataParsed(data);
     };
   });
   useEffect(() => {
@@ -130,35 +151,31 @@ export function MailMergeApp() {
     return () => { window.clearTimeout(timer); window.removeEventListener(MAIL_RECIPIENTS_READY, handler); };
   }, []);
 
-  const handleImageParsed = useCallback((image: EmailImageAsset) => {
-    setImportedImage(image);
-  }, []);
+  const preview = useMemo(() => {
+    if (!selectedRecipient) return { subject, html };
+    const values = { ...selectedRecipient, ...overrides };
+    return { subject: interpolateSubject(subject, values), html: interpolateTemplate(html, values) };
+  }, [subject, html, selectedRecipient, overrides]);
 
-  const selectedRecipient = useMemo(
-    () => rows.find((row) => row.__id === selectedId) ?? null,
-    [rows, selectedId]
-  );
+  async function sendSelf() {
+    const sentTo = await handleSendSelf(selectedRecipient);
+    if (sentTo) setMessage({ tone: "success", text: `Đã gửi email test thành công đến: ${sentTo}` });
+  }
 
-  const previewHtml = useMemo(() => {
-    if (!selectedRecipient) return html;
-    const overrides = Object.fromEntries(Object.entries(variableValues).filter(([, value]) => value !== ""));
-    return interpolateTemplate(html, { ...selectedRecipient, ...overrides });
-  }, [html, selectedRecipient, variableValues]);
-
-  const previewSubject = useMemo(() => {
-    if (!selectedRecipient) return subject;
-    const overrides = Object.fromEntries(Object.entries(variableValues).filter(([, value]) => value !== ""));
-    return interpolateTemplate(subject, { ...selectedRecipient, ...overrides });
-  }, [subject, selectedRecipient, variableValues]);
-
-  const variables = useMemo(() => {
-    const sample = rows[0];
-    if (!sample) return [];
-    return Object.keys(sample).filter((key) => !key.startsWith("__"));
-  }, [rows]);
+  function createTemplate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+    if (!name) return;
+    handleCreateTemplate(name);
+    setTemplateDialog(null);
+  }
 
   if (!supabaseConfigured) {
     return <SetupGuide />;
+  }
+
+  if (loading) {
+    return <div role="status" aria-label="Đang tải" className="space-y-4">{[0, 1, 2, 3].map((index) => <div key={index} className="h-20 animate-pulse rounded-lg bg-wash" />)}</div>;
   }
 
   if (!session) {
@@ -166,46 +183,44 @@ export function MailMergeApp() {
   }
 
   return (
-    <div>
+    <section className="max-lg:[&_button]:min-h-11">
       <PageHeader
         title="Gửi mail"
         description="Chọn người nhận, soạn thư, xem trước rồi gửi."
-        actions={<ConnectGoogleMailButton onMessage={setGmailMessage} />}
+        actions={<ConnectGoogleMailButton onMessage={setMessage} />}
       />
-      {gmailMessage && <Notice tone={gmailMessage.tone}>{gmailMessage.text}</Notice>}
+      {message && <Toast tone={message.tone} onClose={() => setMessage(null)}>{message.text}</Toast>}
 
-      <div className="space-y-5">
-        <Panel
-          title="1. Người nhận"
-          padded={false}
-          actions={rows.length ? <span className="text-xs text-zinc-500">{rows.length} người</span> : null}
-        >
-          <ImportPanel onDataParsed={handleDataParsed} clubId={clubId} externalError={importError} />
-          {rows.length > 0 && <RecipientsTable rows={rows} selectedId={selectedId} onSelect={setSelectedId} />}
-        </Panel>
+      <div className="grid gap-x-9 gap-y-8 lg:grid-cols-2">
+        <div className="min-w-0 space-y-6">
+          <Panel title="1. Người nhận" padded={false} actions={rows.length ? <span className="text-[14px] text-muted">{rows.length} người</span> : null}>
+            <ImportPanel onDataParsed={handleDataParsed} clubId={clubId} externalError={importError} compact={rows.length > 0} />
+            {rows.length > 0 && <RecipientsTable rows={rows} selectedId={selectedId} onSelect={setSelectedId} />}
+          </Panel>
 
-        <Panel
-          title="2. Soạn thư"
-          actions={
-            <>
-              <select
-                aria-label="Chọn template"
-                className={selectClass}
-                value={selectedTemplate ?? ""}
-                onChange={(event) => handleTemplateSelect(event.target.value)}
-              >
-                <option value="">Chọn template</option>
-                {templates.map((template) => (
-                  <option key={template.id} value={template.id}>{template.name}</option>
-                ))}
-              </select>
-              <Button variant="secondary" size="sm" icon="plus" onClick={handleCreateTemplate}>Thêm template</Button>
-              <Button variant="danger" size="sm" icon="trash" onClick={handleDeleteTemplate} disabled={!selectedTemplate}>Xóa template</Button>
-            </>
-          }
-        >
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="min-w-0 space-y-4">
+          <Panel
+            title="2. Soạn thư"
+            actions={
+              <>
+                {templates.length > 0 && (
+                  <select
+                    aria-label="Chọn template"
+                    className="h-8 w-40 rounded-lg border border-line-strong bg-white px-2 text-[14px] outline-none focus:border-primary focus:ring-3 focus:ring-bit-blue/20 max-lg:h-11 max-lg:text-base"
+                    value={selectedTemplate ?? ""}
+                    onChange={(event) => handleTemplateSelect(event.target.value)}
+                  >
+                    <option value="">Chọn template</option>
+                    {templates.map((template) => (
+                      <option key={template.id} value={template.id}>{template.name}</option>
+                    ))}
+                  </select>
+                )}
+                {selectedTemplate && <Button variant="danger" size="sm" icon="trash" aria-label="Xóa template" title="Xóa template" onClick={() => setTemplateDialog("delete")} />}
+                <Button variant="ghost" size="sm" icon="plus" onClick={() => setTemplateDialog("create")}>Thêm template</Button>
+              </>
+            }
+          >
+            <div className="space-y-5">
               <Field label="Tiêu đề email">
                 <input
                   type="text"
@@ -216,36 +231,53 @@ export function MailMergeApp() {
                 />
               </Field>
               <div>
-                <p className="mb-1 text-sm font-medium text-zinc-800">Nội dung thư</p>
+                <p className="mb-[5px] text-[14px] font-semibold">Nội dung thư</p>
                 <EmailEditor value={html} onChange={setHtml} onInsertVariableReady={handleInsertVariableReady} />
               </div>
-              <ImageImport onImageParsed={handleImageParsed} />
-            </div>
-            <div className="min-w-0 border-t border-zinc-100 pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
               <VariableSidebar variables={variables} dataValues={selectedRecipient ?? {}} values={variableValues} onValuesChange={setVariableValues} onInsert={insertVariable} />
+              <ImageImport image={importedImage} onChange={setImportedImage} />
             </div>
-          </div>
-        </Panel>
+          </Panel>
+        </div>
 
-        <PreviewPanel
-          html={previewHtml}
-          subject={previewSubject}
-          recipient={selectedRecipient}
-          importedImage={importedImage}
-        />
-
-        <SendControls
-          rows={rows}
-          subject={subject}
-          html={html}
-          canSendBulk={canSendBulk}
-          progress={progress}
-          sending={sending}
-          errorMessage={lastError}
-          onSendBulk={(targets) => void handleSend(targets)}
-          onSendSelf={() => handleSendSelf(selectedRecipient)}
-        />
+        {/* Dính khi cuộn, cao tối đa bằng màn hình: khung xem trước co lại để nút gửi luôn trong tầm nhìn. */}
+        <div className="min-w-0 max-lg:space-y-4 lg:sticky lg:top-3 lg:flex lg:max-h-[calc(100dvh-1.5rem)] lg:flex-col lg:self-start">
+          <PreviewPanel html={preview.html} subject={preview.subject} recipient={selectedRecipient} importedImage={importedImage} />
+          <SendControls
+            rows={rows}
+            subject={subject}
+            html={html}
+            canSendBulk={canSendBulk}
+            progress={progress}
+            sending={sending}
+            errorMessage={lastError}
+            onSendBulk={(targets) => void handleSend(targets)}
+            onSendSelf={() => void sendSelf()}
+          />
+        </div>
       </div>
-    </div>
+
+      <Drawer open={templateDialog === "create"} title="Thêm template" onClose={() => setTemplateDialog(null)}>
+        <form onSubmit={createTemplate}>
+          <Field label="Tên template?"><input name="name" required className={inputClass} /></Field>
+          <div className={drawerActions}>
+            <Button type="submit" variant="primary">Thêm template</Button>
+            <Button onClick={() => setTemplateDialog(null)}>Hủy</Button>
+          </div>
+        </form>
+      </Drawer>
+      {templateDialog === "delete" && (
+        <Modal title="Xóa template này?" onClose={() => setTemplateDialog(null)} footer={<>
+          <Button data-autofocus="" onClick={() => setTemplateDialog(null)}>Hủy</Button>
+          <Button variant="danger-solid" onClick={() => { handleDeleteTemplate(); setTemplateDialog(null); }}>Xóa template</Button>
+        </>}>{templates.find((template) => template.id === selectedTemplate)?.name}</Modal>
+      )}
+      {incoming && (
+        <Modal title="Gửi mail" onClose={() => setIncoming(null)} footer={<>
+          <Button data-autofocus="" onClick={() => setIncoming(null)}>Hủy</Button>
+          <Button variant="primary" onClick={() => { handleDataParsed(incoming); setIncoming(null); }}>Tiếp tục</Button>
+        </>}>{`Gửi mail đang có ${rows.length} người nhận. Thay bằng ${incoming.rows.length} người vừa chọn?`}</Modal>
+      )}
+    </section>
   );
 }

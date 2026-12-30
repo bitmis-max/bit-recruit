@@ -1,0 +1,10 @@
+# Không tải các phần này lên Vercel khi deploy bằng CLI. backup/ có dữ liệu cá nhân.
+/backup
+/.claude
+/.playwright-cli
+/.mcp.json
+/AGENTS.md
+/docs
+/tests
+/supabase
+tsconfig.tsbuildinfo

@@ -541,7 +541,7 @@ create policy "public read open form questions" on form_questions
   );
 ```
 
-Làm tương tự policy staff/admin cho `form_questions`, `teams`, `recruitment_positions`, `interview_sessions`, `interview_session_members`. Riêng `applications`, `application_answers`, `interview_assignments` chỉ cho `is_club_admin` đọc (policy `admins read ...`).
+Làm tương tự policy staff/admin cho `form_questions`, `teams`, `recruitment_positions`. Riêng `applications`, `application_answers`, `interview_assignments`, `interview_sessions`, `interview_session_members` chỉ người có quyền `recruitment` đọc được (mục 5.2.1 và 6.11).
 
 Policy cho nhiệm kỳ:
 
@@ -577,7 +577,7 @@ Ma trận quyền:
 | Đối tượng | Quyền cần |
 |---|---|
 | `events` (ảnh sự kiện: policy storage bucket `event-images`) | `events` |
-| `recruitment_campaigns`, `recruitment_positions`, `application_forms`, `form_questions` (ghi); `applications` (đọc, đổi `status`), `application_answers` (đọc); `interview_sessions` (thêm/sửa, xóa qua `can_delete_empty_interview_session`), `interview_assignments`, `interview_session_members`; RPC `admit_applications`, `import_applications`, `create_application_form_from_template`, `save_application_form_questions` | `recruitment` |
+| `recruitment_campaigns`, `recruitment_positions`, `application_forms`, `form_questions` (ghi); `applications` (đọc, đổi `status`), `application_answers` (đọc); `interview_sessions` (đọc, thêm/sửa, xóa qua `can_delete_empty_interview_session`), `interview_assignments`, `interview_session_members` (đọc, ghi); RPC `admit_applications`, `import_applications`, `create_application_form_from_template`, `save_application_form_questions` | `recruitment` |
 | `form_templates`, `form_template_questions` (dùng chung toàn hệ thống; đọc và ghi) | owner, hoặc admin có `recruitment` ở ít nhất một CLB |
 | `teams` (ghi), ảnh ban (bucket `team-images`), RPC `import_members` | `members` |
 | `member_facebook_aliases` (đọc/ghi), `apply_task_scan` | `facebook` |
@@ -645,7 +645,7 @@ as $$
   where a.tracking_token = p_token;
 $$;
 
-grant execute on function get_application_by_token to anon;
+-- Ứng dụng chưa dùng hàm này: từ migration 20261231000000 chỉ service_role gọi được.
 ```
 
 ## 6. Luồng nghiệp vụ
@@ -658,7 +658,7 @@ grant execute on function get_application_by_token to anon;
 6. `submit_application` tự xếp ứng viên vào ca đã chọn qua `interview_assignments`.
 7. Sau phỏng vấn, cập nhật `status`, `score`, `comment`, `result` trong `interview_assignments`.
 8. Chốt kết quả: cập nhật `applications.status` thành `passed` hoặc `failed`.
-9. Ứng viên xem kết quả qua `get_application_by_token`.
+9. Tra cứu kết quả bằng token (`get_application_by_token`) hiện chưa có trang nào dùng; chỉ `service_role` gọi được.
 
 ### 6.1. Kết nạp ứng viên
 
@@ -927,6 +927,17 @@ create index application_submit_log_ip_idx on application_submit_log (ip_hash, c
 - **`create_application_form_from_template`**: mẫu thiếu `field_key` `full_name` hoặc `email` thì thêm câu "Họ và tên", "Email" (`text`, bắt buộc) ở đầu biểu mẫu; `order_index` liên tục từ 0. Biểu mẫu đã tạo trước đó không đổi; `import_applications` không đổi.
 - **`save_term_roles(p_term_id uuid, p_roles jsonb) returns void`**: `security invoker`, cấp `authenticated`/`service_role`. `p_roles` là TOÀN BỘ danh sách `{member_id, role, title, team_id, permissions, is_head}` (mảng rỗng là xóa hết). Trong một transaction: kiểm tra nhiệm kỳ còn `draft` ("Chỉ sửa được danh sách của nhiệm kỳ nháp") và người gọi là `is_club_head` ("Chỉ Chủ nhiệm được sửa danh sách nhiệm kỳ"), khóa nhiệm kỳ, bỏ cờ `is_head`, xóa người không còn trong danh sách, upsert phần còn lại. Trùng người hoặc hai Chủ nhiệm thì báo lỗi.
 - **`tasks.post_url`**: thêm grant `UPDATE (post_url)` cho `authenticated` để sửa link bài của việc đã giao. RLS và check link Facebook như cũ; `kind`, `frame_id` vẫn chỉ đặt qua `create_task`.
+
+### 6.11. Phạm vi đọc dữ liệu phỏng vấn (migration `20261231000000_interview_read_scope.sql`)
+
+| Bảng / hàm | `anon` | Đăng nhập, không có `recruitment` (kể cả `member`, CLB khác) | owner, admin có `recruitment` |
+|---|---|---|---|
+| `interview_sessions` | ca của đợt đang mở, chỉ 6 cột ở mục 6.9 | không đọc được | đọc mọi cột, mọi ca của CLB mình |
+| `interview_session_members` | không | không | đọc, ghi |
+| `interview_assignments`, `applications`, `application_answers` | không | không | đọc (như trước) |
+| `get_application_by_token` | không | không | không (chỉ `service_role`) |
+
+Trang nộp đơn đọc ca bằng `service_role` phía server nên không phụ thuộc các policy này. Màn hình mới cho `member` xem ca (ví dụ ca mình hỗ trợ) phải đi qua API hoặc RPC trả đúng cột cần, không mở lại policy đọc.
 
 ## Phụ lục: policy đọc CLB cho quản trị
 

@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { friendlyError } from "../../lib/ui/friendly-error";
 import { facebookUrlPattern, roleLabel } from "../admin/roles";
+import { Icon } from "../admin/ui/Icon";
+import { CubeMark } from "../site/CubeMark";
+import { SiteLink } from "../site/SiteLink";
 import { MyTasks } from "./MyTasks";
+import "./me.css";
 
 type Membership = { id: string; club_id: string; team_id: string | null; full_name: string; role: string; title: string | null; phone: string | null; facebook_url: string | null; email: string | null };
 type Profile = Membership & { clubName: string; teamNames: string[] };
-const inputClass = "mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 text-sm";
+
+const facebookError = "Link Facebook phải bắt đầu bằng https://facebook.com/ hoặc https://fb.com/.";
 
 function ProfileCard({ profile, onSaved }: { profile: Profile; onSaved: (clubId: string, phone: string | null, facebookUrl: string | null) => void }) {
   const supabase = useMemo(() => getSupabaseClient(), []);
@@ -19,13 +24,15 @@ function ProfileCard({ profile, onSaved }: { profile: Profile; onSaved: (clubId:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const facebookInput = useRef<HTMLInputElement>(null);
+  const badFacebook = error === facebookError;
   const canManage = profile.role === "owner" || profile.role === "admin";
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(""); setNotice("");
     const facebookUrl = facebook.trim();
-    if (facebookUrl && !facebookUrlPattern.test(facebookUrl)) { setError("Link Facebook phải bắt đầu bằng https://facebook.com/ hoặc https://fb.com/."); return; }
+    if (facebookUrl && !facebookUrlPattern.test(facebookUrl)) { setError(facebookError); facebookInput.current?.focus(); return; }
     if (!supabase) { setError("Hệ thống chưa được cấu hình Supabase."); return; }
     setBusy(true);
     const { error: rpcError } = await supabase.rpc("update_my_member_profile", { p_club_id: profile.club_id, p_phone: phone.trim(), p_facebook_url: facebookUrl });
@@ -42,30 +49,31 @@ function ProfileCard({ profile, onSaved }: { profile: Profile; onSaved: (clubId:
     { label: "Vai trò", value: roleLabel(profile.role) },
   ];
 
-  return <article className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8">
-    <header>
-      <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">{profile.clubName}</p>
-      <h2 className="mt-2 break-words text-2xl font-bold text-zinc-900">{profile.full_name}</h2>
-      {profile.email && <p className="mt-1 break-all text-sm text-zinc-500">{profile.email}</p>}
-    </header>
-    <dl className="mt-6 grid gap-4 sm:grid-cols-2">{info.map((item) => <div key={item.label} className="rounded-xl bg-[#f7f8f6] px-4 py-3"><dt className="text-xs font-medium text-zinc-500">{item.label}</dt><dd className="mt-1 break-words text-sm font-semibold text-zinc-900">{item.value}</dd></div>)}</dl>
-    {canManage && <p className="mt-4 text-sm"><Link href="/manage-clubs" className="font-semibold text-emerald-800 hover:underline">Vào trang quản trị CLB →</Link></p>}
-    <MyTasks memberId={profile.id} />
-    <form onSubmit={save} className="mt-8 space-y-4 border-t border-zinc-100 pt-6">
-      <div><h3 className="font-semibold text-zinc-900">Thông tin liên hệ</h3><p className="mt-1 text-xs text-zinc-500">Bạn chỉ sửa được số điện thoại và link Facebook. Thông tin khác do Ban chủ chốt quản lý.</p></div>
-      <label className="block text-sm font-medium text-zinc-800">Số điện thoại<input type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className={inputClass} /></label>
-      <label className="block text-sm font-medium text-zinc-800">Link Facebook<input type="url" autoComplete="off" value={facebook} onChange={(event) => setFacebook(event.target.value)} placeholder="https://facebook.com/ten-cua-ban" className={inputClass} /></label>
-      {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-      {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
-      <button disabled={busy} className="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{busy ? "Đang lưu…" : "Lưu hồ sơ"}</button>
+  const titleId = `profile-${profile.id}`;
+  return <aside aria-labelledby={titleId} className="me-profile">
+    <h2 id={titleId} className="site-h3">Hồ sơ của bạn</h2>
+    <div><p className="me-name">{profile.full_name}</p>{profile.email && <p className="text-muted">{profile.email}</p>}</div>
+    <dl>{info.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>
+    {canManage && <Link href="/manage-clubs" className="site-link gap-2">Vào trang quản trị CLB<Icon name="arrow-right" size={20} strokeWidth={2.2} /></Link>}
+    <form onSubmit={save} noValidate>
+      <div><h3>Thông tin liên hệ</h3><p className="site-hint">Bạn chỉ sửa được số điện thoại và link Facebook. Thông tin khác do Ban chủ chốt quản lý.</p></div>
+      <div className="site-field"><label htmlFor={`${titleId}-phone`}>Số điện thoại</label><input id={`${titleId}-phone`} type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className="site-input" /></div>
+      <div className="site-field" data-invalid={badFacebook || undefined}><label htmlFor={`${titleId}-facebook`}>Link Facebook</label>
+        <input ref={facebookInput} id={`${titleId}-facebook`} type="url" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} value={facebook} onChange={(event) => { setFacebook(event.target.value); if (badFacebook) setError(""); }} placeholder="https://facebook.com/ten-cua-ban" aria-invalid={badFacebook} aria-describedby={badFacebook ? `${titleId}-error` : undefined} className="site-input" />
+        <p id={`${titleId}-error`} className="site-error"><span>{badFacebook && error}</span></p></div>
+      {error && !badFacebook && <p role="alert" className="site-notice">{error}</p>}
+      {notice && <p role="status" className="me-saved"><Icon name="check" size={20} strokeWidth={2.6} />{notice}</p>}
+      <button type="submit" disabled={busy} className="site-btn site-btn-primary">{busy ? "Đang lưu…" : "Lưu hồ sơ"}</button>
     </form>
-  </article>;
+  </aside>;
 }
 
 export function MemberProfile() {
   const supabase = useMemo(() => getSupabaseClient(), []);
   const router = useRouter();
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  // Điện thoại chỉ hiện một phần: việc hoặc hồ sơ (thanh dưới đáy). Máy tính hiện cả hai.
+  const [tab, setTab] = useState<"tasks" | "profile">("tasks");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -106,14 +114,28 @@ export function MemberProfile() {
     setProfiles((current) => current.map((profile) => profile.club_id === clubId ? { ...profile, phone, facebook_url: facebookUrl } : profile));
   }
 
-  return <main className="min-h-[calc(100vh-72px)] bg-[#f7f8f6] px-4 py-10 sm:py-14">
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">BIT · Trang thành viên</p><h1 className="mt-2 text-3xl font-bold text-zinc-900">Hồ sơ của bạn</h1></div>
-      {!supabase ? <p role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">Hệ thống chưa được cấu hình Supabase.</p>
-        : loading ? <p role="status" className="rounded-2xl border border-zinc-200 bg-white p-6 text-sm text-zinc-500">Đang tải hồ sơ…</p>
-        : error ? <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800">{error}</p>
-        : profiles.length ? profiles.map((profile) => <ProfileCard key={profile.id} profile={profile} onSaved={applySaved} />)
-        : <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm sm:p-8"><h2 className="text-lg font-bold text-zinc-900">Tài khoản chưa gắn với thành viên nào</h2><p className="mt-2 text-sm text-zinc-600">Tài khoản của bạn đã đăng nhập nhưng chưa có hồ sơ thành viên đang hoạt động trong CLB. Vui lòng liên hệ Ban chủ chốt của CLB để được thêm vào danh sách thành viên.</p><Link href="/" className="mt-5 inline-block text-sm font-semibold text-emerald-800 hover:underline">← Về trang chủ</Link></div>}
-    </div>
+  function openTab(next: "tasks" | "profile") {
+    setTab(next);
+    window.scrollTo(0, 0);
+  }
+
+  if (supabase && !loading && !error && profiles.length) return <main data-chapter="white" className="me" data-tab={tab}>
+    {profiles.map((profile, index) => <div key={profile.id} className="me-club">
+      <MyTasks memberId={profile.id} first={index === 0} clubName={profiles.length > 1 ? profile.clubName : undefined} />
+      <ProfileCard profile={profile} onSaved={applySaved} />
+    </div>)}
+    <nav className="me-nav" aria-label="Trang thành viên">
+      <button type="button" aria-current={tab === "tasks" || undefined} onClick={() => openTab("tasks")}>Việc của tôi</button>
+      <button type="button" aria-current={tab === "profile" || undefined} onClick={() => openTab("profile")}>Hồ sơ của bạn</button>
+      <SiteLink href="/">Trang chủ</SiteLink>
+    </nav>
   </main>;
+
+  return <main data-chapter="white" className="me"><div className="me-state">
+    <header><h1 className="site-h1">Hồ sơ của bạn</h1><p>BIT · Trang thành viên</p></header>
+    {!supabase ? <p role="alert" className="site-notice site-notice-warm">Hệ thống chưa được cấu hình Supabase.</p>
+      : loading ? <div role="status" className="me-empty me-wait"><CubeMark /><p>Đang tải hồ sơ…</p></div>
+      : error ? <p role="alert" className="site-notice">{error}</p>
+      : <div className="me-empty"><CubeMark /><h2 className="site-h3">Tài khoản chưa gắn với thành viên nào</h2><p>Tài khoản của bạn đã đăng nhập nhưng chưa có hồ sơ thành viên đang hoạt động trong CLB. Vui lòng liên hệ Ban chủ chốt của CLB để được thêm vào danh sách thành viên.</p><SiteLink href="/" className="site-link gap-2"><Icon name="arrow-left" size={20} strokeWidth={2.2} />Về trang chủ</SiteLink></div>}
+  </div></main>;
 }

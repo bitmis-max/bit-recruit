@@ -1,17 +1,28 @@
 import { Suspense } from "react";
-import { ClubRecruitmentPage } from "../../../components/recruitment/ClubRecruitmentPage";
+import { CountdownClock } from "../../../components/home/Countdown";
+import { ClubDeadline, ClubRecruitmentPage } from "../../../components/recruitment/ClubRecruitmentPage";
 import { RecruitmentHero } from "../../../components/recruitment/RecruitmentHero";
+import { PageTransition } from "../../../components/site/PageTransition";
 
-async function ClubContent({ params }: { params: Promise<{ clubId: string }> }) {
-  const { clubId } = await params;
-  return <ClubRecruitmentPage clubId={clubId} showHero={false} />;
+type Params = { params: Promise<{ clubId: string }> };
+
+async function DeadlineContent({ params }: Params) {
+  return <ClubDeadline clubId={(await params).clubId} />;
 }
 
-export default function ClubPage({ params }: { params: Promise<{ clubId: string }> }) {
+async function ClubContent({ params }: Params) {
+  return <ClubRecruitmentPage clubId={(await params).clubId} />;
+}
+
+export default function ClubPage({ params }: Params) {
   return (
-    <>
-      <RecruitmentHero title="Cơ hội tham gia BIT" subtitle="Tìm ban phù hợp và cùng chúng mình tạo nên những trải nghiệm đáng nhớ." />
-      <Suspense fallback={null}><ClubContent params={params} /></Suspense>
-    </>
+    <PageTransition>
+      <main data-chapter="red">
+        <RecruitmentHero>
+          <Suspense fallback={<div className="invisible"><CountdownClock seconds={0} /></div>}><DeadlineContent params={params} /></Suspense>
+        </RecruitmentHero>
+        <Suspense fallback={<div className="min-h-[60svh]" />}><ClubContent params={params} /></Suspense>
+      </main>
+    </PageTransition>
   );
 }

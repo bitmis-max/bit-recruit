@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { countByStatus, STATUS_ORDER, statusLabel, usedSeats } from "../../lib/recruitment/pipeline";
+import { countByStatus, STATUS_ORDER, usedSeats } from "../../lib/recruitment/pipeline";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { friendlyError } from "../../lib/ui/friendly-error";
 import { useCurrentAdminClub } from "./AdminClubContext";
@@ -11,15 +11,16 @@ import { fetchAllPages } from "./recruitment/loadAnswers";
 import { Badge } from "./ui/Badge";
 import { ButtonLink } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
-import { Icon, type IconName } from "./ui/Icon";
 import { PageHeader } from "./ui/PageHeader";
 import { Panel } from "./ui/Panel";
+import { Progress } from "./ui/Progress";
+import { StatusDot, statusColor } from "./ui/StatusDot";
 
 type Session = { id: string; round: number; start_time: string; location: string | null; capacity: number | null; recruitment_positions: { name: string } | null; interview_assignments: { status: string }[] };
 type Task = { id: string; title: string; due_at: string; task_assignees: { status: string }[] };
 type Data = {
   pending: { count: number; oldest: string | null };
-  campaign: { name: string; end_date: string | null; others: number; counts: Record<string, number>; total: number } | null;
+  campaign: { id: string; name: string; end_date: string | null; others: number; counts: Record<string, number>; total: number } | null;
   sessions: Session[];
   overdue: Task[];
   soon: Task[];
@@ -32,8 +33,7 @@ type Loaded = { clubId: string; at: number; data: Partial<Data>; errors: Partial
 const DAY = 24 * 60 * 60 * 1000;
 const ROOT = "/manage-clubs";
 const LIST_LIMIT = 4;
-const barColor: Record<string, string> = { submitted: "bg-amber-500", screening: "bg-emerald-200", interview: "bg-emerald-400", passed: "bg-emerald-700", failed: "bg-zinc-400", withdrawn: "bg-zinc-300" };
-const linkClass = "rounded text-[13px] font-semibold text-emerald-800 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
+const linkClass = "rounded font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 function daysLeftText(endDate: string | null, now: number) {
   if (!endDate) return "chưa đặt hạn đóng";
@@ -92,7 +92,7 @@ export function AdminOverview() {
         const [first] = [...data].sort((a, b) => Number(expired(a)) - Number(expired(b)));
         const rows = await fetchAllPages<{ status: string }>((from, to) => supabase.from("applications").select("status").eq("campaign_id", first.id).order("id").range(from, to));
         if (rows.error) throw rows.error;
-        return { campaign: { name: first.name, end_date: first.end_date, others: data.length - 1, counts: countByStatus(rows.data), total: rows.data.length } };
+        return { campaign: { id: first.id, name: first.name, end_date: first.end_date, others: data.length - 1, counts: countByStatus(rows.data), total: rows.data.length } };
       });
       void run(["sessions"], async () => {
         const { data, error } = await supabase.from("interview_sessions").select("id,round,start_time,location,capacity,recruitment_positions(name),interview_assignments(status),recruitment_campaigns!inner(club_id)")
@@ -130,67 +130,74 @@ export function AdminOverview() {
   const waitingErrors = [...new Set(waitingKeys.map((key) => errors[key]).filter(Boolean))];
   const oldestDays = pending?.oldest ? Math.floor((at - Date.parse(pending.oldest)) / DAY) : 0;
   const overduePeople = overdue?.reduce((sum, task) => sum + notDone(task), 0) ?? 0;
-  const todo: { key: string; icon: IconName; tone: string; title: string; hint: string; href: string; action: string }[] = [];
-  if (pending?.count) todo.push({ key: "pending", icon: "file", tone: "bg-amber-100 text-amber-800", title: `${pending.count} đơn mới chưa xem`, hint: oldestDays > 0 ? `Đơn cũ nhất nộp ${oldestDays} ngày trước` : "Mới nộp trong hôm nay", href: `${ROOT}/recruitment/applications`, action: "Xem đơn" });
-  if (overdue?.length) todo.push({ key: "overdue", icon: "check-square", tone: "bg-rose-50 text-rose-700", title: `${overdue.length} việc quá hạn`, hint: overduePeople ? `${overduePeople} lượt chưa báo xong` : "Mọi người đã xong, chỉ cần đóng việc", href: `${ROOT}/tasks`, action: "Xem việc" });
-  if (noAccount) todo.push({ key: "noAccount", icon: "key", tone: "bg-zinc-100 text-zinc-600", title: `${noAccount} thành viên chưa có tài khoản`, hint: "Đã có email, chỉ cần tạo tài khoản", href: `${ROOT}/accounts`, action: "Tạo tài khoản" });
+  const todo: { key: string; count: number; title: string; hint: string; href: string; action: string }[] = [];
+  if (pending?.count) todo.push({ key: "pending", count: pending.count, title: "đơn mới chưa xem", hint: oldestDays > 0 ? `Đơn cũ nhất nộp ${oldestDays} ngày trước` : "Mới nộp trong hôm nay", href: `${ROOT}/recruitment/applications`, action: "Xem đơn" });
+  if (overdue?.length) todo.push({ key: "overdue", count: overdue.length, title: "việc quá hạn", hint: overduePeople ? `${overduePeople} lượt chưa báo xong` : "Mọi người đã xong, chỉ cần đóng việc", href: `${ROOT}/tasks`, action: "Xem việc" });
+  if (noAccount) todo.push({ key: "noAccount", count: noAccount, title: "thành viên chưa có tài khoản", hint: "Đã có email, chỉ cần tạo tài khoản", href: `${ROOT}/accounts`, action: "Tạo tài khoản" });
+  const applicationsLink = (status: string) => campaign ? `${ROOT}/recruitment/applications?dot=${campaign.id}&tab=${status}` : `${ROOT}/recruitment/applications`;
 
-  return <section className="mx-auto max-w-6xl p-5 sm:p-8">
+  return <section>
     <PageHeader title="Tổng quan" description={summary || undefined} />
-    <div className="space-y-4">
+    <div className="space-y-9">
       {waitingKeys.length > 0 && <Panel title="Cần xử lý" padded={false}>
         {waitingErrors.map((message) => <Problem key={message}>{message}</Problem>)}
-        {todo.length > 0 && <ul className="divide-y divide-zinc-100">{todo.map((item) => <li key={item.key} className="flex items-center gap-3 px-4 py-3 sm:px-5">
-          <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${item.tone}`}><Icon name={item.icon} /></span>
-          <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-zinc-900">{item.title}</p><p className="text-xs text-zinc-500">{item.hint}</p></div>
-          <ButtonLink href={item.href} size="sm">{item.action}</ButtonLink>
+        {todo.length > 0 && <ul className="divide-y divide-line border-b border-line">{todo.map((item, index) => <li key={item.key} className="grid grid-cols-[minmax(44px,auto)_minmax(0,1fr)] items-center gap-x-4 gap-y-2 py-3.5 sm:grid-cols-[minmax(62px,auto)_minmax(0,1fr)_auto]">
+          <span className="font-display text-[30px] font-extrabold leading-none tabular-nums sm:text-4xl">{item.count}</span>
+          <div className="min-w-0"><p className="text-base font-semibold">{item.title}</p><p className="text-[14px] text-muted">{item.hint}</p></div>
+          <ButtonLink href={item.href} variant={index ? "secondary" : "primary"} className="max-sm:col-start-2 max-sm:justify-self-start">{item.action}</ButtonLink>
         </li>)}</ul>}
-        {waitingLoading ? <Skeleton rows={todo.length ? 1 : 3} /> : !todo.length && !waitingErrors.length && <p className="px-4 py-6 text-sm text-zinc-600 sm:px-5">Không có việc nào đang chờ bạn.</p>}
+        {waitingLoading ? <Skeleton rows={todo.length ? 1 : 3} /> : !todo.length && !waitingErrors.length && <Nothing>Không có việc nào đang chờ bạn.</Nothing>}
       </Panel>}
 
-      {canRecruit && campaign !== null && <Panel title={campaign ? `${campaign.name}: ${campaign.total} đơn` : "Đợt tuyển đang mở"} actions={<Link href={`${ROOT}/recruitment/applications`} className={linkClass}>Xem tất cả đơn</Link>} padded={false}>
-        {errors.campaign ? <Problem>{errors.campaign}</Problem> : !campaign ? <Skeleton rows={1} /> : <div className="p-4 sm:p-5">
-          {campaign.total > 0 && <div aria-hidden="true" className="mb-4 flex h-2.5 gap-[3px]">{STATUS_ORDER.filter((status) => campaign.counts[status]).map((status) => <span key={status} className={`min-w-1.5 rounded-sm ${barColor[status]}`} style={{ flexGrow: campaign.counts[status], flexBasis: 0 }} />)}</div>}
-          <dl className="grid grid-cols-3 gap-x-4 gap-y-3 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">{STATUS_ORDER.filter((status) => status !== "withdrawn" || campaign.counts[status]).map((status) => <div key={status}>
-            <dt className="flex items-center gap-1.5 whitespace-nowrap text-[13px] text-zinc-600"><span aria-hidden="true" className={`size-2 shrink-0 rounded-[2px] ${barColor[status]}`} />{statusLabel[status]}</dt>
-            <dd className="mt-0.5 text-xl font-semibold tabular-nums text-zinc-900">{campaign.counts[status]}</dd>
-          </div>)}</dl>
-        </div>}
+      {canRecruit && campaign !== null && <Panel title={campaign ? `${campaign.name}: ${campaign.total} đơn` : "Đợt tuyển đang mở"} actions={<Link href={applicationsLink("all")} className={linkClass}>Xem tất cả đơn</Link>}>
+        {errors.campaign ? <Problem>{errors.campaign}</Problem> : !campaign ? <Skeleton rows={1} /> : <>
+          {campaign.total > 0 && <div aria-hidden="true" className="mb-4 flex h-[34px] gap-[3px]">{STATUS_ORDER.filter((status) => campaign.counts[status]).map((status) => <span key={status} className="min-w-1.5 basis-0 transition-[flex-grow] duration-500" style={{ flexGrow: campaign.counts[status], background: statusColor[status] }} />)}</div>}
+          <ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none">{STATUS_ORDER.filter((status) => status !== "withdrawn" || campaign.counts[status]).map((status) => <li key={status}>
+            <Link href={applicationsLink(status)} className="group block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+              <span className="block font-display text-[26px] font-extrabold leading-[1.1] tabular-nums sm:text-3xl">{campaign.counts[status]}</span>
+              <StatusDot status={status} className="underline-offset-4 group-hover:underline max-sm:text-[14px]" />
+            </Link>
+          </li>)}</ul>
+        </>}
       </Panel>}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-x-10 gap-y-9 lg:grid-cols-2">
         {canRecruit && <Panel title="Phỏng vấn sắp tới" actions={<Link href={`${ROOT}/recruitment/interviews`} className={linkClass}>Xem lịch</Link>} padded={false}>
-          {errors.sessions ? <Problem>{errors.sessions}</Problem> : !sessions ? <Skeleton rows={3} /> : sessions.length ? <ul className="divide-y divide-zinc-100">{sessions.map((session) => {
+          {errors.sessions ? <Problem>{errors.sessions}</Problem> : !sessions ? <Skeleton rows={3} /> : sessions.length ? <ul className="divide-y divide-line">{sessions.map((session) => {
             const used = usedSeats(session.interview_assignments);
             const full = session.capacity !== null && used >= session.capacity;
-            return <Row key={session.id} time={timeText(session.start_time)} day={dayText(session.start_time, at)} title={`Vòng ${session.round} · ${session.location || "Chưa có địa điểm"}`} hint={session.recruitment_positions?.name ?? "Chưa gắn vị trí"} badge={<Badge tone={full ? "warning" : "neutral"}>{full ? "Đã đầy" : session.capacity ? `${used}/${session.capacity} chỗ` : `${used} người`}</Badge>} />;
-          })}</ul> : <p className="px-4 py-6 text-sm text-zinc-600 sm:px-5">Chưa có ca phỏng vấn nào sắp tới.</p>}
+            return <Row key={session.id} href={`${ROOT}/recruitment/interviews?mo=${session.id}`} time={timeText(session.start_time)} day={dayText(session.start_time, at)} title={`Vòng ${session.round} · ${session.location || "Chưa có địa điểm"}`} hint={session.recruitment_positions?.name ?? "Chưa gắn vị trí"} end={<Badge tone={full ? "warning" : "neutral"}>{full ? "Đã đầy" : session.capacity ? `${used}/${session.capacity} chỗ` : `${used} người`}</Badge>} />;
+          })}</ul> : <Nothing>Chưa có ca phỏng vấn nào sắp tới.</Nothing>}
         </Panel>}
         {isStaff && <Panel title="Đến hạn trong 72 giờ" actions={<Link href={`${ROOT}/tasks`} className={linkClass}>Xem việc</Link>} padded={false}>
-          {errors.soon ? <Problem>{errors.soon}</Problem> : !soon ? <Skeleton rows={3} /> : soon.length ? <ul className="divide-y divide-zinc-100">{soon.slice(0, LIST_LIMIT).map((task) => {
+          {errors.soon ? <Problem>{errors.soon}</Problem> : !soon ? <Skeleton rows={3} /> : soon.length ? <ul className="divide-y divide-line">{soon.slice(0, LIST_LIMIT).map((task) => {
             const total = task.task_assignees.length;
             const left = notDone(task);
-            return <Row key={task.id} time={timeText(task.due_at)} day={dayText(task.due_at, at)} title={task.title} hint={left ? `${left} người chưa xong` : "Mọi người đã xong"} badge={<Badge tone={left ? "neutral" : "success"}>{total - left}/{total} xong</Badge>} />;
-          })}{soon.length > LIST_LIMIT && <li className="px-4 py-3 text-xs text-zinc-500 sm:px-5">Còn {soon.length - LIST_LIMIT} việc khác.</li>}</ul> : <p className="px-4 py-6 text-sm text-zinc-600 sm:px-5">Không có việc nào sắp đến hạn.</p>}
+            return <Row key={task.id} href={`${ROOT}/tasks?mo=${task.id}`} time={timeText(task.due_at)} day={dayText(task.due_at, at)} title={task.title} hint={left ? `${left} người chưa xong` : "Mọi người đã xong"} end={<span className="w-20 shrink-0 text-right text-[14px] tabular-nums text-muted sm:w-24">{total - left}/{total} xong<Progress value={total ? (total - left) / total : 0} className="mt-1" /></span>} />;
+          })}{soon.length > LIST_LIMIT && <li className="py-3 text-[14px] text-muted">Còn {soon.length - LIST_LIMIT} việc khác.</li>}</ul> : <Nothing>Không có việc nào sắp đến hạn.</Nothing>}
         </Panel>}
       </div>
-      {!waitingKeys.length && <Panel padded={false}><EmptyState title="Chưa có số liệu để hiển thị" description="Chọn một mục ở menu để bắt đầu, hoặc nhờ Ban chủ nhiệm cấp thêm quyền." /></Panel>}
+      {!waitingKeys.length && <EmptyState title="Chưa có số liệu để hiển thị" description="Chọn một mục ở menu để bắt đầu, hoặc nhờ Ban chủ nhiệm cấp thêm quyền." />}
     </div>
   </section>;
 }
 
-function Row({ time, day, title, hint, badge }: { time: string; day: string; title: string; hint: string; badge: ReactNode }) {
-  return <li className="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-5">
-    <div className="w-19 shrink-0"><p className="text-sm font-semibold tabular-nums text-zinc-900">{time}</p><p className="whitespace-nowrap text-xs text-zinc-500">{day}</p></div>
-    <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-zinc-900" title={title}>{title}</p><p className="truncate text-xs text-zinc-500">{hint}</p></div>
-    {badge}
-  </li>;
+function Row({ href, time, day, title, hint, end }: { href: string; time: string; day: string; title: string; hint: string; end: ReactNode }) {
+  return <li><Link href={href} className="-mx-3 flex items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-100 hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+    <span className="w-24 shrink-0"><span className="block font-semibold tabular-nums">{time}</span><span className="block whitespace-nowrap text-[14px] text-muted">{day}</span></span>
+    <span className="min-w-0 flex-1"><span className="block truncate font-semibold" title={title}>{title}</span><span className="block truncate text-[14px] text-muted">{hint}</span></span>
+    {end}
+  </Link></li>;
 }
 
 function Problem({ children }: { children: ReactNode }) {
-  return <p role="alert" className="px-4 py-3 text-sm text-rose-700 sm:px-5">{children}</p>;
+  return <p role="alert" className="py-3 text-danger">{children}</p>;
+}
+
+function Nothing({ children }: { children: ReactNode }) {
+  return <p className="py-5 text-muted">{children}</p>;
 }
 
 function Skeleton({ rows }: { rows: number }) {
-  return <div role="status" aria-label="Đang tải" className="space-y-4 p-4 sm:p-5">{Array.from({ length: rows }, (_, index) => <div key={index} className="h-9 animate-pulse rounded-lg bg-zinc-100" />)}</div>;
+  return <div role="status" aria-label="Đang tải" className="space-y-4 py-4">{Array.from({ length: rows }, (_, index) => <div key={index} className="h-10 animate-pulse rounded-lg bg-wash" />)}</div>;
 }

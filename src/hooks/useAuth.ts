@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { type Session } from "@supabase/supabase-js";
 import { getSupabaseClient } from "../lib/supabase/client";
+import { friendlyError } from "../lib/ui/friendly-error";
 
 export function useAuth() {
   const supabase = useMemo(() => getSupabaseClient(), []);
@@ -39,8 +40,7 @@ export function useAuth() {
       if (error) throw error;
       setLastError(null);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Đăng nhập thất bại";
-      setLastError(message);
+      setLastError(friendlyError(error, "Đăng nhập thất bại"));
     }
   }, [supabase]);
 
@@ -51,8 +51,7 @@ export function useAuth() {
       if (error) throw error;
       setSession(null);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Đăng xuất thất bại";
-      setLastError(message);
+      setLastError(friendlyError(error, "Đăng xuất thất bại"));
     }
   }, [supabase]);
 

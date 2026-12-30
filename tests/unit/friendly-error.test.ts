@@ -16,6 +16,13 @@ test("friendlyError: đổi lỗi Postgres/Supabase sang tiếng Việt", () => 
   assert.match(friendlyError(new TypeError("Failed to fetch"), FB), /Không kết nối được/);
 });
 
+test("friendlyError: lỗi tài khoản của Supabase Auth", () => {
+  assert.equal(friendlyError({ message: "Email not confirmed" }, FB), "Email này chưa được xác nhận.");
+  assert.equal(friendlyError({ message: "User is banned" }, FB), "Tài khoản này đang bị khóa.");
+  assert.equal(friendlyError({ message: "A user with this email address has already been registered" }, FB), "Email này đã có tài khoản.");
+  assert.equal(friendlyError({ message: "email rate limit exceeded" }, FB), "Thao tác quá nhiều lần. Hãy đợi ít phút rồi thử lại.");
+});
+
 test("friendlyError: lỗi ràng buộc có dữ liệu tiếng Việt vẫn không lộ chi tiết", () => {
   const leak = { code: "23505", message: "duplicate key value violates unique constraint \"form_questions_interview_availability_unique\" Key (form_id, lower(btrim(question_text)))=(1, thời gian có thể tham gia phỏng vấn) already exists." };
   assert.equal(friendlyError(leak, FB), "Dữ liệu bị trùng với một mục đã có.");

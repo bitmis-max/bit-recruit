@@ -21,6 +21,8 @@ Cột **Tình trạng**: *Đạt* là đã chạy thử hoặc có test tự đ�
 | FR-11 | Kết nạp nhiều đơn một lần | BR-10, 11 | Đã sửa ở nhánh `feat/admin-redesign`: có cảnh báo (L07) |
 | FR-12 | Import đơn từ Excel/CSV | BR-12 | Đạt (test database) |
 | FR-13 | Ứng viên biết kết quả đơn | – | Làm tay: Ban tuyển liên hệ; đơn không còn hứa mail tự động (L05) |
+| FR-14 | Đơn chia theo phần, nhớ nội dung đang viết trên máy ứng viên 7 ngày | BR-01, 02 | Đợt 10, nhánh `feat/ui-redesign` |
+| FR-15 | Kết quả, điểm, ghi chú phỏng vấn tự lưu khi nhập | BR-09 | Đợt 10, nhánh `feat/ui-redesign` |
 
 ### Thành viên và tổ chức
 
@@ -43,6 +45,7 @@ Cột **Tình trạng**: *Đạt* là đã chạy thử hoặc có test tự đ�
 | FR-32 | Thành viên xem và báo xong việc | BR-32 | Đạt |
 | FR-33 | Nhắc việc tự động và nhắc ngay | BR-33, 34 | Logic có test; gửi thật chưa thử |
 | FR-34 | Xem bảng đóng góp | BR-35 | Đạt (test database) |
+| FR-35 | Tìm nhanh mục quản trị, thành viên, đơn (Ctrl+K); chỉ trong phần người dùng có quyền | – | Đợt 10, nhánh `feat/ui-redesign` |
 | FR-40 | Quản lý sự kiện công khai | BR-40 | Đọc code |
 | FR-41 | Gửi mail hàng loạt có biến, đính kèm | BR-41 | L06 đã sửa ở nhánh `feat/admin-redesign`; L09 mới có lưu ý trong hướng dẫn; gửi thật chưa thử |
 | FR-42 | Đối chiếu tương tác Facebook | BR-42 | Logic có test; Facebook thật chưa thử |
@@ -91,7 +94,7 @@ Cột **Tình trạng**: *Đạt* là đã chạy thử hoặc có test tự đ�
 | BR-33 | Nhắc tự động: một lần khi còn tối đa 36 giờ, một lần khi quá hạn chưa tới 7 ngày. Nhiều việc gộp một mail. |
 | BR-34 | Nhắc ngay bỏ qua người vừa được nhắc trong 10 phút. |
 | BR-35 | Tỉ lệ hoàn thành = (đúng hạn + trễ) / (được giao − đang chờ). Nhãn "Cần nhắc nhở" khi có từ 3 việc tới hạn và tỉ lệ dưới 50%. Mặc định tính 90 ngày. Việc đã đóng không tính lỗi cho người còn chờ. |
-| BR-40 | Ảnh sự kiện, ban: JPG/PNG/WebP tối đa 5 MB. Khung avatar: PNG vuông 400–2048 px, tối đa 2 MB. |
+| BR-40 | Ảnh JPG/PNG/WebP: ảnh sự kiện tối đa 4 MB, ảnh ban tối đa 5 MB. Ảnh đính kèm mail tối đa 2 MB. Khung avatar: PNG vuông 400–2048 px, tối đa 2 MB. |
 | BR-41 | Mail đi từ Gmail của người gửi. Đính kèm tối đa 20 MB mỗi thư. |
 | BR-42 | Kết quả quét Facebook chỉ là gợi ý; người phụ trách phải xác nhận. |
 
