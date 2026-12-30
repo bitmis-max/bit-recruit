@@ -4,7 +4,7 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 
 ## Trạng thái
 - **Web:** https://bit-bav.vercel.app (Vercel project `bit-bav`, tài khoản `bitmis-3939`, Auto-assign tên miền production đã bật).
-- **Git:** `main` = `cc7b0c9` (merge PR #7: Đợt 7 + 8). Không còn nhánh đang làm. Các PR đã merge: #1 Đợt 0–3 + import ứng viên, #2 Đợt 4 phân quyền, #4 vá bảo mật + Đợt 6 nhiều ban (gộp một PR), #3 Đợt 5 import thành viên + hướng dẫn. Không còn nhánh đang làm.
+- **Git:** `main` = `924c3b3` (merge PR #9: Đợt 9). CI chạy ở PR và khi `main` đổi, đang xanh. Từ 2026-12-30 `main` có branch protection: bắt buộc `web` + `database` xanh, áp dụng cho cả chủ repo; mọi thay đổi vào `main` phải qua PR. Các PR đã merge: #1 Đợt 0–3 + import ứng viên, #2 Đợt 4 phân quyền, #4 vá bảo mật + Đợt 6 nhiều ban (gộp một PR), #3 Đợt 5 import thành viên + hướng dẫn. Không còn nhánh đang làm.
 - **DB thật** (`rftgnkgnyvtehnsjwuhp`): đã nâng cấp từ schema legacy, giữ dữ liệu (55 đơn, 2365 câu trả lời…). Migration local = remote: `20261023000000` (baseline, đánh dấu bằng `migration repair`) → `20261110` vai trò/nhiệm kỳ → `20261111` giao việc → `20261112` Facebook/khung avatar → `20261113` thu quyền anon → `20261114` import ứng viên → `20261115` phân quyền → `20261116` import thành viên. → `20261117` vá bảo mật → `20261118` nhiều ban (người dùng đã `db push` 2026-11-11; lead kiểm chứng chỉ đọc: bảng `club_member_teams` có RLS + 1 policy, `set_member_teams` chỉ service_role, anon không ghi được bảng nào, 2 bucket mẫu đã khóa).
 - **Dữ liệu quản trị hiện có:** 1 Chủ nhiệm (tài khoản BIT, owner `is_head`), 2 thành viên. Chưa ai khác có tài khoản / quyền.
 - **Test (local):** `npm test` 111/111, `npx supabase test db` 1041/1041 (9 file). tsc sạch, build sạch.
@@ -89,10 +89,10 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 - Lỗi cần sửa: xem `docs/ba/05-ket-qua-kiem-tra-luong.md` (L01–L14). Mức Cao, đã tái hiện: L01 không xếp được vòng 2, L02 đơn hiện cả ca vòng 2, L03 gộp hai phòng cùng giờ.
 - Chờ người dùng quyết: có sửa L01–L04 không; các câu hỏi ở mục 6 của `docs/ba/01-tong-quan-va-pham-vi.md`.
 
-## Web chậm (2026-12-29) — PR #8 (nhánh `perf/region-loading`), chờ `bitmis-max` merge
+## Web chậm (2026-12-29) — ĐÃ LÊN PRODUCTION (PR #8)
 - Nguyên nhân: hàm Vercel chạy ở Mỹ (`iad1`), DB ở Seoul (`ap-northeast-2`). Đo production trước khi sửa: `/` 1,6–2,8s, `/clubs` `/events` `/positions` 1,0–2,1s, `/login` (tĩnh) 0,13s.
 - Đã sửa: `vercel.json` `"regions": ["icn1"]`; `loading.tsx` cho `/clubs`, `/events`, `/positions` (dùng `PublicLoading`). Trang quản trị không cần: đo trước/sau như nhau.
-- Sau deploy: đo lại, header `X-Vercel-Id` phải có `icn1` thay `iad1`.
+- **ĐÃ LÊN PRODUCTION 2026-12-30** (PR #8, `a308bf3`): `X-Vercel-Id` đã là `icn1`. Đo lại, tổng thời gian tải: `/` 0,3–1,1s; `/positions` `/clubs` `/events` 0,3–0,7s.
 
 ## Thiết kế lại trang quản trị (2026-12-29) — đợt 1 xong ở local, nhánh `feat/admin-redesign`, CHƯA commit
 - Bản vẽ người dùng đã duyệt (yêu cầu: không rối, UX thật tốt): https://claude.ai/artifact/HWTwTk8aUDBCDcqNyDcEBv
@@ -114,7 +114,7 @@ Cập nhật: 2026-11-11 (tối) — Đợt 0–6 + vá bảo mật đã lên pr
 - `form_templates` dùng chung mọi CLB (chấp nhận khi chỉ có BIT).
 - Supabase gửi mail mặc định ~2 mail/giờ: chỉ ảnh hưởng nút "Mời" / quên mật khẩu; cần thì cấu hình SMTP riêng.
 
-## Đợt 9 (2026-12-30) — CODE XONG, đã đẩy nhánh `feat/admin-redesign`, chưa merge, chưa lên production
+## Đợt 9 (2026-12-30) — ĐÃ LÊN PRODUCTION (PR #9, `924c3b3`; migration `20261230` đã `db push`)
 - Người dùng: "cứ làm hết đi xong tôi merge sau". Hợp đồng: `docs/CONTRACT.md` (hợp đồng cũ thành `CONTRACT-8.md`).
 - Phạm vi: L02, L03, L05, L07–L14; chỉnh các màn quản trị còn lại; thay `xlsx`; chống spam form; CI; cuối cùng là Đối chiếu Facebook bản gọn (không tự quét).
 - Lead chọn thay CLB (dễ đổi lại): L07 chỉ cảnh báo, không tự mở khóa; L05 không làm trang tra cứu (vì kết quả sẽ lộ ngay khi Ban tuyển đổi trạng thái), chỉ sửa câu hứa trên form.

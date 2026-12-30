@@ -12,7 +12,10 @@ export default function LoginPage() {
   const router = useRouter();
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("error") === "oauth") {
+    const error = new URLSearchParams(window.location.search).get("error");
+    if (error === "no_account") {
+      setLastError("Gmail này chưa được CLB cấp tài khoản. Hãy chọn đúng Gmail bạn đã đăng ký với CLB, hoặc liên hệ Ban chủ nhiệm.");
+    } else if (error === "oauth") {
       setLastError("Đăng nhập Google chưa thành công. Vui lòng thử lại.");
     }
   }, [setLastError]);
