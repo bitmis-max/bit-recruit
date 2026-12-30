@@ -1,8 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { getSupabaseClient } from "../../lib/supabase/client";
+import { CubeMark } from "../site/CubeMark";
+import { SiteLink } from "../site/SiteLink";
+import "./frames.css";
 import { frameImageUrl, uuidPattern, type AvatarFrame } from "./frameUrl";
 
 type Loaded = { key: string; frame: AvatarFrame | null; img: HTMLImageElement | null; error: string };
@@ -30,7 +32,7 @@ function drawAvatar(canvas: HTMLCanvasElement, frameImg: HTMLImageElement, photo
   if (!ctx) return;
   const size = canvas.width;
   ctx.clearRect(0, 0, size, size);
-  ctx.fillStyle = photo ? "#ffffff" : "#e4e7e3";
+  ctx.fillStyle = photo ? "#ffffff" : "#e6edf6";
   ctx.fillRect(0, 0, size, size);
   if (photo) {
     const { naturalWidth: w, naturalHeight: h } = photo.img;
@@ -140,57 +142,71 @@ function FrameEditor({ frame, frameImg }: { frame: AvatarFrame; frameImg: HTMLIm
 
   const fileName = `avatar-${frame.name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "khung"}.png`;
   const freshResult = result && result.stamp === stamp ? result : null;
-  const iconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 bg-white text-xl font-semibold text-zinc-800 hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-40";
 
-  return <div className="grid gap-6 md:grid-cols-[minmax(0,460px)_minmax(0,1fr)] md:items-start md:gap-10">
-    <div>
-      <div className="relative mx-auto aspect-square w-full max-w-[460px] overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+  return <>
+    <div className="frame-art"><div className="frame-stage">
+      <div className="frame-canvas">
         <canvas ref={mainRef} width={PREVIEW_SIZE} height={PREVIEW_SIZE} role="img" aria-label={photo ? "Ảnh đang ghép với khung. Kéo để căn lại, hoặc dùng phím mũi tên." : "Khung avatar, chưa có ảnh của bạn"} tabIndex={photo ? 0 : -1}
-          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={onKeyDown}
-          className={`block h-full w-full touch-none select-none outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-emerald-600 ${photo ? "cursor-grab active:cursor-grabbing" : ""}`} style={{ WebkitTouchCallout: "none" }} />
-        {!photo && <p className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-sm font-medium text-zinc-600">Chọn ảnh của bạn để ghép vào khung</p>}
+          onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag} onKeyDown={onKeyDown} data-ready={photo ? "" : undefined} />
+        {!photo && <p>Chọn ảnh của bạn để ghép vào khung</p>}
       </div>
-      {photo && <p className="mt-2 text-center text-xs text-zinc-500">Kéo ảnh bằng ngón tay để căn lại.</p>}
-    </div>
+      {photo && <p>Kéo ảnh bằng ngón tay để căn lại.</p>}
+    </div></div>
 
-    <div className="space-y-6">
+    <div className="frame-panel">
+      <FrameTitle name={frame.name} />
       <section aria-labelledby="step-pick">
-        <h2 id="step-pick" className="text-base font-bold">1. Chọn ảnh của bạn</h2>
-        <label className="mt-3 flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-emerald-700 px-5 py-3 text-center text-base font-semibold text-white hover:bg-emerald-800 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-emerald-700 sm:w-auto">
+        <h2 id="step-pick" className="site-h3">1. Chọn ảnh của bạn</h2>
+        <label className={`site-btn frame-pick ${photo ? "site-btn-outline" : ""}`}>
           {photo ? "Đổi ảnh khác" : "Chọn ảnh từ máy"}
           <input type="file" accept="image/*" className="sr-only" onChange={(event) => { void pickFile(event.target.files?.[0]); event.currentTarget.value = ""; }} />
         </label>
-        <p className="mt-2 text-sm text-zinc-600">Ảnh được ghép ngay trên máy của bạn và không được tải lên đâu cả.</p>
+        <p className="site-hint">Ảnh được ghép ngay trên máy của bạn và không được tải lên đâu cả.</p>
       </section>
 
-      <section aria-labelledby="step-adjust" className={photo ? "" : "opacity-50"}>
-        <h2 id="step-adjust" className="text-base font-bold">2. Căn ảnh</h2>
-        <div className="mt-3 flex items-center gap-3">
-          <button type="button" aria-label="Thu nhỏ" disabled={!photo || zoom <= 1} onClick={() => changeZoom(zoom - STEP)} className={iconButton}>−</button>
-          <label className="min-w-0 flex-1 text-sm"><span className="sr-only">Phóng to</span>
-            <input type="range" min={1} max={MAX_ZOOM} step={0.01} value={zoom} disabled={!photo} onChange={(event) => changeZoom(Number(event.target.value))} className="h-11 w-full accent-emerald-700" />
+      <section aria-labelledby="step-adjust" data-off={photo ? undefined : ""}>
+        <h2 id="step-adjust" className="site-h3">2. Căn ảnh</h2>
+        <div className="flex items-center gap-3">
+          <button type="button" aria-label="Thu nhỏ" disabled={!photo || zoom <= 1} onClick={() => changeZoom(zoom - STEP)} className="site-square frame-zoom"><ZoomIcon d="M5 12h14" /></button>
+          <label className="min-w-0 flex-1"><span className="sr-only">Phóng to</span>
+            <input type="range" min={1} max={MAX_ZOOM} step={0.01} value={zoom} disabled={!photo} onChange={(event) => changeZoom(Number(event.target.value))} className="frame-range" />
           </label>
-          <button type="button" aria-label="Phóng to" disabled={!photo || zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom + STEP)} className={iconButton}>+</button>
+          <button type="button" aria-label="Phóng to" disabled={!photo || zoom >= MAX_ZOOM} onClick={() => changeZoom(zoom + STEP)} className="site-square frame-zoom"><ZoomIcon d="M12 5v14M5 12h14" /></button>
         </div>
-        <div className="mt-3 flex items-center justify-between gap-4">
-          <button type="button" disabled={!photo} onClick={() => { setZoom(1); setRawOffset({ x: 0, y: 0 }); }} className="inline-flex min-h-11 items-center rounded-lg border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40">Đặt lại vị trí</button>
-          <div className="flex items-center gap-3"><canvas ref={roundRef} width={ROUND_SIZE} height={ROUND_SIZE} aria-hidden="true" className="size-14 rounded-full border border-zinc-200 bg-white" /><p className="text-xs text-zinc-500">Xem trước<br />dạng tròn</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <button type="button" disabled={!photo} onClick={() => { setZoom(1); setRawOffset({ x: 0, y: 0 }); }} className="site-btn site-btn-outline">Đặt lại vị trí</button>
+          <div className="flex items-center gap-3"><canvas ref={roundRef} width={ROUND_SIZE} height={ROUND_SIZE} aria-hidden="true" className="size-20 rounded-full bg-white" /><p className="site-hint">Xem trước<br />dạng tròn</p></div>
         </div>
       </section>
 
-      <section aria-labelledby="step-save" className={photo ? "" : "opacity-50"}>
-        <h2 id="step-save" className="text-base font-bold">3. Tải avatar về</h2>
-        <button type="button" disabled={!photo} onClick={createResult} className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl border border-emerald-700 bg-white px-5 py-3 text-base font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-60 sm:w-auto">Tạo ảnh {EXPORT_SIZE}×{EXPORT_SIZE}</button>
-        {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-        {freshResult && <div role="status" className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
-          <p className="text-sm font-medium text-emerald-900">Ảnh đã sẵn sàng.</p>
-          <a href={freshResult.url} download={fileName} className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl bg-emerald-700 px-5 py-3 text-base font-semibold text-white hover:bg-emerald-800 sm:w-auto">Tải ảnh PNG về máy</a>
-          <img src={freshResult.url} alt="Avatar đã ghép khung" className="mt-4 aspect-square w-40 rounded-full border border-zinc-200" />
-          <p className="mt-3 text-xs text-zinc-500">Nếu điện thoại không tự tải, hãy nhấn giữ ảnh rồi chọn Lưu ảnh.</p>
+      <section aria-labelledby="step-save" data-off={photo ? undefined : ""}>
+        <h2 id="step-save" className="site-h3">3. Tải avatar về</h2>
+        <button type="button" disabled={!photo} onClick={createResult} className={`site-btn ${freshResult ? "site-btn-outline" : "site-btn-primary"}`}>Tạo ảnh {EXPORT_SIZE}×{EXPORT_SIZE}</button>
+        {error && <p role="alert" className="site-notice">{error}</p>}
+        {freshResult && <div role="status" ref={showResult} className="frame-result">
+          <img src={freshResult.url} alt="Avatar đã ghép khung" />
+          <div>
+            <p className="font-semibold text-success">Ảnh đã sẵn sàng.</p>
+            <a href={freshResult.url} download={fileName} className="site-btn site-btn-primary">Tải ảnh PNG về máy</a>
+            <p className="site-hint">Nếu điện thoại không tự tải, hãy nhấn giữ ảnh rồi chọn Lưu ảnh.</p>
+          </div>
         </div>}
       </section>
     </div>
-  </div>;
+  </>;
+}
+
+// Kết quả hiện dưới nút: trên điện thoại thường nằm khuất, nên cuộn tới.
+function showResult(node: HTMLElement | null) {
+  node?.scrollIntoView({ block: "nearest" });
+}
+
+function ZoomIcon({ d }: { d: string }) {
+  return <svg viewBox="0 0 24 24" width={24} height={24} fill="none" stroke="currentColor" strokeWidth={2.6} aria-hidden="true"><path d={d} /></svg>;
+}
+
+function FrameTitle({ name }: { name?: string }) {
+  return <header><h1 className="site-h1">Tạo avatar có khung</h1>{name && <p className="site-lead">Khung: {name}</p>}</header>;
 }
 
 export function FrameMaker({ frameId }: { frameId: string }) {
@@ -221,16 +237,17 @@ export function FrameMaker({ frameId }: { frameId: string }) {
   const state = loaded?.key === frameId ? loaded : null;
   const notFound = !validId || (state && !state.frame && !state.error);
 
-  return <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
-    <header className="mb-6 max-w-2xl">
-      <h1 className="break-words text-2xl font-bold sm:text-3xl">Tạo avatar có khung</h1>
-      {state?.frame && <p className="mt-2 break-words text-base text-zinc-600">Khung: {state.frame.name}</p>}
-    </header>
-    {!supabase ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Hệ thống chưa được cấu hình. Vui lòng quay lại sau.</p>
-      : notFound ? <div role="alert" className="rounded-xl border border-zinc-200 bg-white p-6"><p className="font-semibold">Không tìm thấy khung này.</p><p className="mt-2 text-sm text-zinc-600">Link có thể bị sai hoặc khung đã bị xóa. Hãy hỏi lại Ban chủ chốt để lấy link mới.</p><Link href="/" className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-zinc-300 px-4 text-sm font-medium text-zinc-700 hover:bg-zinc-50">Về trang chủ</Link></div>
-      : !state ? <p role="status" className="text-sm text-zinc-500">Đang tải khung…</p>
-      : state.error ? <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{state.error}</p>
-      : state.frame && state.img ? <FrameEditor key={state.frame.id} frame={state.frame} frameImg={state.img} />
-      : null}
-  </div>;
+  if (state?.frame && state.img) return <FrameEditor key={state.frame.id} frame={state.frame} frameImg={state.img} />;
+
+  const waiting = !!supabase && !notFound && !state;
+  return <>
+    <div className="frame-art" aria-hidden="true"><CubeMark className={waiting ? "frame-wait" : ""} /></div>
+    <div className="frame-panel">
+      <FrameTitle name={state?.frame?.name} />
+      {!supabase ? <p role="alert" className="site-notice site-notice-warm">Hệ thống chưa được cấu hình. Vui lòng quay lại sau.</p>
+        : notFound ? <div role="alert" className="grid justify-items-start gap-4"><p className="text-xl font-semibold">Không tìm thấy khung này.</p><p>Link có thể bị sai hoặc khung đã bị xóa. Hãy hỏi lại Ban chủ chốt để lấy link mới.</p><SiteLink href="/" className="site-btn">Về trang chủ</SiteLink></div>
+        : waiting ? <p role="status">Đang tải khung…</p>
+        : <p role="alert" className="site-notice">{state?.error}</p>}
+    </div>
+  </>;
 }

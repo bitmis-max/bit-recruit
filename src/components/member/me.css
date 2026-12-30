@@ -1,0 +1,77 @@
+@layer components {
+  .me { display: grid; flex: 1 0 auto; align-content: start; gap: clamp(48px, 6vw, 88px); min-height: calc(100svh - var(--nav-h)); background: var(--color-canvas); padding: clamp(20px, 3vw, 48px) var(--gutter) 96px; }
+  .me p { margin: 0; }
+  .me header { margin-bottom: 24px; }
+  .me header p { margin-top: 10px; color: var(--color-muted); font-weight: 500; }
+  .me-club { display: grid; width: 100%; max-width: 1480px; grid-template-columns: minmax(0, 8fr) minmax(280px, 4fr); align-items: start; gap: clamp(20px, 3vw, 48px); margin: 0 auto; }
+  .me-state { width: 100%; max-width: 760px; margin: 0 auto; }
+
+  /* ---------- Việc ---------- */
+  .me-tasks { min-width: 0; outline: 0; }
+  .me-tasks > .site-h3 { margin-bottom: 18px; overflow-wrap: anywhere; }
+  .me-tasks .site-tabs { margin-bottom: 14px; }
+  .me-tasks ul { margin: 0; padding: 0; list-style: none; }
+  /* Khớp COLLAPSE_MS trong MyTasks.tsx */
+  .me-task { display: grid; grid-template-rows: 1fr; margin-bottom: 10px; transition: grid-template-rows .38s var(--ease-out), opacity .25s, transform .38s var(--ease-out), margin .38s var(--ease-out); }
+  .me-task[data-leaving] { grid-template-rows: 0fr; margin-bottom: 0; opacity: 0; transform: translateX(40px); }
+  .me-task > div { min-height: 0; overflow: hidden; }
+  .me-task article { display: flex; align-items: flex-start; gap: 4px 14px; background: #fff; padding: 20px; }
+  .me-task-body { display: grid; min-width: 0; flex: 1; justify-items: start; gap: 4px; font-size: 16px; }
+  .me-task-body p { max-width: 70ch; color: var(--color-muted); overflow-wrap: anywhere; }
+  .me-task-body .me-task-title { color: var(--color-ink); font-size: 18px; font-weight: 700; line-height: 1.35; }
+  .me-task-body .me-task-meta { font-size: 15px; }
+  .me-task-body .me-task-note { margin-top: 6px; background: var(--color-canvas); padding: 8px 12px; color: var(--color-ink); font-size: 15px; }
+  .me-due { flex: none; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .me-due[data-tone="late"] { color: var(--color-danger); }
+  .me-due[data-tone="soon"] { background: var(--color-bit-yellow); padding: 1px 8px; }
+
+  .me-check { display: grid; width: 44px; height: 44px; flex: none; place-items: center; margin: -9px 0 -9px -8px; border: 0; background: none; padding: 0; touch-action: manipulation; transition: transform .16s var(--ease-out); }
+  button.me-check:active { transform: scale(.9); }
+  .me-check:disabled { cursor: wait; }
+  .me-check svg { overflow: visible; fill: none; stroke-width: 2.4; }
+  .me-check path:first-child { fill: #fff; stroke: #7f90ab; transition: fill .2s, stroke .2s; }
+  .me-check path:last-child { stroke: #fff; stroke-dasharray: 22; stroke-dashoffset: 22; stroke-width: 3.4; transition: stroke-dashoffset .28s var(--ease-out) .06s; }
+  .me-check[data-checked] path:first-child { fill: var(--color-success); stroke: var(--color-success); }
+  .me-check[data-checked] path:last-child { stroke-dashoffset: 0; }
+  @media (hover: hover) { button.me-check:not([data-checked], :disabled):hover path:first-child { fill: #e1f1fe; stroke: var(--color-primary); } }
+
+  .me-empty { display: grid; justify-items: start; gap: 16px; background: #fff; padding: 36px clamp(20px, 3vw, 40px); }
+  .me-empty .site-mark { --mark-on: var(--color-success); width: 72px; }
+  .me-empty p { max-width: 62ch; }
+  @media (prefers-reduced-motion: no-preference) {
+    .me-wait path { animation: site-load 1.2s var(--ease-in-out) infinite; }
+    .me-wait path:nth-child(2) { animation-delay: .16s; }
+    .me-wait path:nth-child(3) { animation-delay: .32s; }
+  }
+
+  /* ---------- Hồ sơ ---------- */
+  .me-profile { display: grid; min-width: 0; gap: 20px; background: #fff; padding: 24px; }
+  .me-profile p, .me-profile dd { overflow-wrap: anywhere; }
+  .me-name { font-size: 20px; font-weight: 700; line-height: 1.35; }
+  .me-profile dl { display: grid; gap: 12px; margin: 0; }
+  .me-profile dt { color: var(--color-muted); font-size: 15px; }
+  .me-profile dd { margin: 0; font-weight: 600; }
+  .me-profile .site-link { justify-self: start; }
+  .me-profile form { display: grid; gap: 16px; border-top: 1px solid var(--color-line); padding-top: 20px; }
+  .me-profile h3 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+  .me-saved { display: flex; align-items: center; gap: 10px; background: var(--color-success-soft); padding: 12px 14px; color: var(--color-success-dark); font-size: 16px; font-weight: 500; }
+  .me-saved svg { flex: none; }
+
+  .me-nav { display: none; }
+  @media (max-width: 900px) {
+    .me { padding-bottom: 110px; }
+    .me-club { grid-template-columns: minmax(0, 1fr); }
+    .me[data-tab="tasks"] .me-profile, .me[data-tab="profile"] .me-tasks { display: none; }
+    .me-tasks .site-tabs { flex-wrap: wrap; }
+    .me-task article { flex-wrap: wrap; padding: 16px; }
+    .me-task-body { flex-basis: calc(100% - 64px); }
+    .me-task article:not(:has(.me-check)) .me-task-body { flex-basis: 100%; }
+    .me-due { margin-left: 50px; }
+    .me-nav { position: fixed; z-index: 30; inset: auto 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #fff; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -1px 0 var(--color-line); }
+    .me-nav > * { display: grid; min-height: 56px; place-items: center; border: 0; background: none; padding: 6px 4px; color: var(--color-muted); font-size: 14px; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+    .me-nav > *:active { background: var(--color-canvas); }
+    .me-nav [aria-current] { color: var(--color-ink); box-shadow: inset 0 3px 0 var(--color-bit-red); }
+    /* Thông báo nổi đứng trên thanh dưới đáy (class Tailwind của Toast nằm ở lớp sau nên cần !important). */
+    body:has(.me-nav) .ui-toast { bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
+  }
+}

@@ -10,10 +10,8 @@
     "test": "node --test \"tests/unit/**/*.test.ts\""
   },
   "dependencies": {
-    "@leenguyen/react-flip-clock-countdown": "^1.7.2",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.105.4",
-    "@tanstack/react-table": "^8.21.3",
     "@tiptap/core": "^3.33.1",
     "@tiptap/extension-color": "^3.33.1",
     "@tiptap/extension-image": "^3.33.1",

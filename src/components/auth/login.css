@@ -1,0 +1,41 @@
+@layer components {
+  .login { display: grid; flex: 1 0 auto; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: calc(100svh - var(--nav-h)); }
+  .login-art { display: grid; place-items: center; overflow: clip; background: var(--chapter); padding: 24px clamp(24px, 6vw, 110px) 48px; }
+  .login-art .site-cube { max-width: min(460px, calc((100svh - 170px) * .866)); }
+  .login-panel { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 18px; padding: 40px clamp(20px, 7vw, 120px); }
+  .login-panel > * { width: 100%; max-width: 440px; }
+  .login-panel p { margin: 0; }
+  .login-panel > p:not(.site-notice) { line-height: 1.55; }
+  .login-error { overflow-wrap: anywhere; }
+  .login-google { width: 100%; min-height: 60px; font-size: 18px; }
+  .login-google svg { width: 28px; height: 28px; background: #fff; padding: 4px; transform: none !important; }
+  .login-google + .site-notice { margin-top: 12px; }
+
+  .login-password summary { display: flex; min-height: 48px; align-items: center; justify-self: start; gap: 10px; list-style: none; }
+  .login-password summary::-webkit-details-marker { display: none; }
+  .login-password summary b { font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  .login-password summary svg { transition: transform .2s var(--ease-out); }
+  .login-password[open] summary svg { transform: rotate(180deg); }
+  .login-password form { display: grid; gap: 16px; padding-top: 12px; }
+
+  .login-waiting { align-content: center; gap: 20px; }
+  .login-waiting p { margin: 0; font-weight: 500; }
+
+  .login-setup { width: 100%; max-width: 800px; margin: 0 auto; padding: clamp(28px, 5vw, 72px) var(--gutter) 72px; }
+  .login-setup > ol { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; margin: 28px 0; padding-left: 1.4em; list-style: decimal; }
+  .login-setup ul { display: grid; gap: 8px; margin-top: 8px; padding-left: 1.2em; list-style: disc; }
+  .login-setup li { overflow-wrap: anywhere; }
+  .login-setup code { background: var(--color-wash); padding: 1px 6px; font-size: .92em; }
+  .login-setup pre { margin: 12px 0 0; overflow-x: auto; background: var(--color-ink); padding: 16px; color: #fff; font-size: 14px; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .login-password[open] form { animation: site-after .35s var(--ease-out); }
+  }
+  @media (max-width: 900px) {
+    .login { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .login-art { padding: 12px 24px 24px; }
+    .login-art .site-cube { max-width: 180px; }
+    .login-panel { justify-content: flex-start; padding: 28px 16px 48px; }
+    .login-panel > * { max-width: none; }
+  }
+}

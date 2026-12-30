@@ -32,13 +32,13 @@ export function BookmarkletGuide() {
     }
   }
 
-  return <div className="text-sm text-zinc-700">
+  return <div className="text-sm text-ink">
     <p>Nhấn Ctrl + Shift + B để hiện thanh dấu trang (Chrome, Edge), rồi kéo nút này lên thanh đó.</p>
     <div className="mt-3 flex flex-wrap items-center gap-3">
-      <a ref={linkRef} draggable onClick={(event) => event.preventDefault()} aria-label="Quét Facebook BIT: kéo nút này lên thanh dấu trang, không bấm tại đây" title="Kéo nút này lên thanh dấu trang" className="inline-flex h-9 cursor-grab items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-emerald-700 bg-emerald-50 px-4 text-sm font-semibold text-emerald-900 transition-colors hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"><Icon name="grip" />Quét Facebook BIT</a>
+      <a ref={linkRef} draggable onClick={(event) => event.preventDefault()} aria-label="Quét Facebook BIT: kéo nút này lên thanh dấu trang, không bấm tại đây" title="Kéo nút này lên thanh dấu trang" className="inline-flex h-[38px] cursor-grab items-center gap-1.5 whitespace-nowrap rounded-lg border border-dashed border-primary bg-white px-3.5 text-sm font-semibold text-primary transition-colors hover:bg-primary-soft active:cursor-grabbing max-lg:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><Icon name="grip" />Quét Facebook BIT</a>
       <Button variant="ghost" icon={copied ? "check" : undefined} onClick={() => void copy()}>{copied ? "Đã sao chép" : "Không kéo được? Sao chép mã"}</Button>
     </div>
     {copyError && <Notice tone="error" className="mt-3 mb-0!">{copyError}</Notice>}
-    <details className="mt-3"><summary className="cursor-pointer rounded font-medium text-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">Xem mã</summary><p className="mt-2 text-xs text-zinc-600">Tạo một dấu trang mới rồi dán mã này vào ô địa chỉ (URL).</p><textarea ref={codeRef} readOnly rows={4} aria-label="Mã bookmarklet" onFocus={(event) => event.currentTarget.select()} className={`${inputClass} mt-2 break-all bg-zinc-50 font-mono text-xs`} /></details>
+    <details className="mt-3"><summary className="inline-flex cursor-pointer items-center rounded text-[14px] font-semibold text-primary hover:text-primary-dark max-lg:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Xem mã</summary><p className="mt-1 text-[14px] text-muted">Tạo một dấu trang mới rồi dán mã này vào ô địa chỉ (URL).</p><textarea ref={codeRef} readOnly rows={4} aria-label="Mã bookmarklet" onFocus={(event) => event.currentTarget.select()} className={`${inputClass} mt-2 break-all bg-canvas font-mono text-xs`} /></details>
   </div>;
 }

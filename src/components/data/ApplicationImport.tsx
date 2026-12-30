@@ -7,6 +7,7 @@ import { friendlyError } from "../../lib/ui/friendly-error";
 import type { ParsedData } from "../../lib/files/parse";
 import { fetchAllPages } from "../admin/recruitment/loadAnswers";
 import { Button } from "../admin/ui/Button";
+import { drawerActions } from "../admin/ui/Drawer";
 import { Field, inputClass } from "../admin/ui/Field";
 import { Notice } from "../admin/ui/Notice";
 import { useCurrentAdminClub } from "../admin/AdminClubContext";
@@ -84,15 +85,14 @@ export function ApplicationImport({ clubId, onImport, onClose }: { clubId: strin
   }
 
   // Thiếu quyền thì RLS trả 0 đơn, trông như chưa có ai nộp: phải nói rõ lý do.
-  if (!canRead) return <Notice tone="warning" className="mt-4 mb-0!" action={<Button size="sm" onClick={onClose}>Đóng</Button>}>Bạn chưa có quyền “Tuyển thành viên” nên không xem được đơn ứng tuyển. Hãy nhờ Chủ nhiệm cấp quyền ở mục Nhiệm kỳ, hoặc tải file người nhận lên.</Notice>;
+  if (!canRead) return <Notice tone="warning" action={<Button size="sm" onClick={onClose}>Đóng</Button>}>Bạn chưa có quyền “Tuyển thành viên” nên không xem được đơn ứng tuyển. Hãy nhờ Chủ nhiệm cấp quyền ở mục Nhiệm kỳ, hoặc tải file người nhận lên.</Notice>;
 
-  // Khối nền nhạt (không viền) để không lồng khung trong Panel.
   return (
-    <div className="mt-4 flex flex-col gap-3 rounded-lg bg-zinc-50 p-4">
+    <div className="flex flex-col gap-4">
       {campaigns && !campaigns.length ? (
-        <p className="text-sm text-zinc-600">CLB chưa có đợt tuyển nào.</p>
+        <p className="text-sm text-muted">CLB chưa có đợt tuyển nào.</p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4">
           <Field label="Đợt tuyển">
             <select className={inputClass} value={campaignId} disabled={loading || !campaigns} onChange={(event) => changeCampaign(event.target.value)}>
               {(campaigns ?? []).map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
@@ -106,22 +106,21 @@ export function ApplicationImport({ clubId, onImport, onClose }: { clubId: strin
           </Field>
         </div>
       )}
-      <p role="status" className="text-sm text-zinc-600">
+      <p role="status" className="text-sm text-muted">
         {loading ? "Đang đếm đơn ứng tuyển…" : preview
           ? `${preview.rows.length} người có email${preview.duplicates ? `, đã loại ${preview.duplicates} email trùng` : ""}${preview.noEmail ? `, bỏ ${preview.noEmail} đơn không có email` : ""}.`
           : ""}
       </p>
       {error ? <Notice tone="error" className="mb-0!">{error}</Notice> : null}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>Đóng</Button>
+      <div className={drawerActions}>
         <Button
-          variant="secondary"
-          icon="check"
+          variant="primary"
           disabled={loading || !preview?.rows.length}
           onClick={() => { if (preview) { onImport({ columns: APPLICATION_COLUMNS, rows: preview.rows }); onClose(); } }}
         >
           {preview?.rows.length ? `Nạp ${preview.rows.length} người` : "Nạp vào danh sách"}
         </Button>
+        <Button onClick={onClose}>Đóng</Button>
       </div>
     </div>
   );

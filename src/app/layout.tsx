@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import { Be_Vietnam_Pro, Geist_Mono } from "next/font/google";
-import "@leenguyen/react-flip-clock-countdown/dist/index.css";
+import { Be_Vietnam_Pro, Phudu } from "next/font/google";
 import "./globals.css";
 import { PublicNavbar } from "../components/navigation/PublicNavbar";
 import { PublicFooter } from "../components/navigation/PublicFooter";
@@ -8,13 +7,15 @@ import { PublicFooter } from "../components/navigation/PublicFooter";
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
   subsets: ["vietnamese", "latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+// Phông tiêu đề (chữ thường cũng ra dạng chữ hoa).
+const phudu = Phudu({
+  variable: "--font-phudu",
+  subsets: ["vietnamese", "latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -30,7 +31,7 @@ export default function RootLayout({
   return (
     <html
       lang="vi"
-      className={`${beVietnamPro.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${beVietnamPro.variable} ${phudu.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <PublicNavbar />

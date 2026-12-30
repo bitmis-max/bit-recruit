@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { FrameMaker } from "../../../components/frames/FrameMaker";
+import { PageTransition } from "../../../components/site/PageTransition";
 
 export const metadata: Metadata = {
   title: "Tạo avatar có khung | BIT",
@@ -8,5 +9,5 @@ export const metadata: Metadata = {
 
 export default async function FramePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <main className="flex-1 bg-[#f7f8f6] text-zinc-900"><FrameMaker frameId={id} /></main>;
+  return <PageTransition><main data-chapter="yellow" className="frame"><FrameMaker frameId={id} /></main></PageTransition>;
 }

@@ -1,0 +1,108 @@
+@layer components {
+  /* ---------- Mở đầu ---------- */
+  .home-hero { display: grid; min-height: calc(100svh - var(--nav-h)); grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); align-items: center; gap: 0 24px; overflow: clip; background: var(--chapter); padding: 8px var(--gutter) 40px; }
+  .home-hero h1 { font-size: clamp(33px, 5.15vw, 98px); }
+  .home-hero .site-lead { max-width: 44ch; margin: 28px 0 32px; font-size: clamp(17px, 1.5vw, 22px); }
+  .home-hero .site-lead span { display: block; }
+  .home-hero .site-cube { max-width: calc((100svh - 130px) * .866); justify-self: end; }
+  /* Nhãn dài nhất ("Tuyển thành viên") phải nằm gọn trong mặt trái của khối. */
+  .home-hero .site-cube-left b { font-size: clamp(20px, 2.35vw, 36px); }
+  .home-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  /* ---------- Giới thiệu: tiêu đề bên trái, nội dung bên phải ---------- */
+  .home-about { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(40px, 5vw, 80px) clamp(24px, 5vw, 88px); }
+  .home-about-copy { display: grid; gap: 1.1em; font-size: clamp(20px, 1.9vw, 28px); font-weight: 500; line-height: 1.5; }
+  .home-about p { margin: 0; }
+  .home-facts { display: grid; align-content: end; margin: 0; }
+  .home-facts div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; border-top: 2px solid var(--color-ink); padding: 12px 0 14px; }
+  .home-facts dt { font-size: 17px; font-weight: 500; }
+  .home-facts dd { margin: 0; order: -1; }
+  .home-values { display: grid; align-content: end; gap: .55em; margin: 0; padding: 0; font-size: clamp(24px, 2.9vw, 44px); font-weight: 600; line-height: 1.35; list-style: none; }
+  .home-values mark { padding: .04em .26em; background: var(--mark); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .home-values li:nth-child(3n + 1) { --mark: #8fd0ff; }
+  .home-values li:nth-child(3n + 2) { --mark: var(--color-bit-yellow); }
+  .home-values li:nth-child(3n) { --mark: #ff9a7f; }
+
+  /* ---------- Chọn ban ---------- */
+  .home-pick { display: grid; min-height: 660px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: linear-gradient(90deg, var(--color-bit-yellow) 50%, var(--color-ink) 50%); }
+  .home-pick-ask { background: var(--color-bit-yellow); padding: clamp(56px, 7vw, 112px) var(--gutter); }
+  .home-pick-ask h2 { margin-bottom: 28px; }
+  .home-pick label { position: relative; display: block; margin: 0 -16px; padding: 16px 56px 16px 16px; font-size: clamp(18px, 1.5vw, 22px); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; cursor: pointer; transition: background-color .2s; }
+  .home-pick label::after { content: ""; position: absolute; top: 50%; right: 18px; width: 18px; height: 18px; margin-top: -9px; box-shadow: inset 0 0 0 2px var(--color-ink); transition: box-shadow .2s var(--ease-out); }
+  .home-pick label:has(:checked) { background: var(--color-ink); color: #fff; }
+  .home-pick label:has(:checked)::after { box-shadow: inset 0 0 0 9px var(--color-bit-yellow); }
+  .home-pick label:has(:focus-visible) { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+  .home-pick input { position: absolute; opacity: 0; }
+  @media (hover: hover) { .home-pick label:not(:has(:checked)):hover { background: #ffd94d; } }
+  .home-pick-answer { display: grid; overflow: clip; }
+  .home-pick-answer > div { display: flex; grid-area: 1 / 1; min-width: 0; flex-direction: column; align-items: flex-start; justify-content: center; gap: 26px; padding: clamp(40px, 5vw, 80px) clamp(24px, 5vw, 80px); opacity: 0; transform: translateY(20px); visibility: hidden; transition: opacity .16s, transform .16s, visibility 0s .16s; }
+  .home-pick-answer > div[data-on] { opacity: 1; transform: none; visibility: visible; transition: opacity .35s var(--ease-out) .1s, transform .5s var(--ease-out) .1s; }
+  .home-pick-answer h3 { max-width: 100%; margin: 0; font-family: var(--font-display); font-size: clamp(36px, 4.6vw, 76px); font-weight: 800; line-height: 1.04; overflow-wrap: anywhere; }
+  .home-pick-answer li { font-size: 18px; }
+  .home-pick-answer > div:nth-child(4n + 1) { --dot: var(--color-bit-blue); }
+  .home-pick-answer > div:nth-child(4n + 2) { --dot: var(--color-bit-yellow); }
+  .home-pick-answer > div:nth-child(4n + 3) { --dot: var(--color-bit-red); }
+  .home-pick-answer > div:nth-child(4n) { --dot: #fff; }
+
+  /* ---------- Sự kiện tuyển CTV ---------- */
+  .home-meet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .home-meet-copy { display: grid; align-content: center; justify-items: start; gap: 20px; padding: clamp(64px, 7vw, 112px) clamp(24px, 5vw, 80px); }
+  .home-meet p { margin: 0; max-width: 58ch; }
+  .home-meet h3 { margin-top: 18px; }
+  .home-meet .site-btn { margin-top: 12px; }
+  .home-meet-photo { position: relative; min-height: 520px; overflow: hidden; margin: 0; background: var(--color-wash); }
+  .home-meet-photo img { object-fit: cover; object-position: 46% 50%; }
+
+  /* ---------- Tường ảnh ---------- */
+  .home-wall-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: 32px; }
+  .home-wall-head p { margin: 0; max-width: 34ch; font-weight: 500; }
+  .home-wall { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 10px; }
+  .home-wall figure { --h: min(30vw, 440px); --hm: 52vw; grid-column: span var(--c); margin: 0; }
+  .home-wall figure:nth-child(1) { --c: 7; --cm: 2; --h: min(38vw, 560px); --hm: 56vw; }
+  .home-wall figure:nth-child(2) { --c: 5; --cm: 2; --h: min(38vw, 560px); --hm: 56vw; }
+  .home-wall figure:nth-child(3) { --c: 3; --cm: 1; }
+  .home-wall figure:nth-child(4) { --c: 5; --cm: 1; }
+  .home-wall figure:nth-child(5) { --c: 4; --cm: 2; --hm: 56vw; }
+  .home-wall button { position: relative; display: block; width: 100%; height: var(--h); overflow: hidden; border: 0; background: var(--color-wash); padding: 0; cursor: zoom-in; }
+  .home-wall img { object-fit: cover; transition: transform .8s var(--ease-out); }
+  @media (hover: hover) { .home-wall button:hover img { transform: scale(1.035); } }
+  .home-wall figcaption { padding: 10px 0 14px; font-size: 15px; font-weight: 500; }
+
+  .home-viewer { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; border: 0; padding: 0; }
+  .home-viewer[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .home-viewer-photo { position: relative; }
+  .home-viewer-photo img { background: center / contain no-repeat; object-fit: contain; }
+  .home-viewer-bar { display: flex; align-items: center; gap: 12px; padding: 14px var(--gutter) max(14px, env(safe-area-inset-bottom)); }
+  .home-viewer-bar p { margin: 0 auto 0 0; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- Thanh xuân ---------- */
+  .home-legacy { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: 28px clamp(24px, 5vw, 88px); background: var(--color-bit-blue); }
+  .home-legacy h2 { font-size: clamp(36px, 6.4vw, 104px); }
+  .home-legacy p { margin: 0; }
+
+  @media (max-width: 900px) {
+    .home-hero { min-height: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 36px; padding-top: 20px; }
+    .home-hero h1 { font-size: 8.75vw; }
+    .home-hero .site-lead { margin: 16px 0 22px; }
+    .home-hero .site-cube { max-width: min(100%, 460px); justify-self: center; }
+    .home-about, .home-pick, .home-meet, .home-legacy { grid-template-columns: minmax(0, 1fr); }
+    .home-pick { min-height: 1020px; grid-template-rows: auto 1fr; background: linear-gradient(var(--color-bit-yellow) 56%, var(--color-ink) 56%); }
+    .home-pick-answer > div { justify-content: flex-start; padding-inline: var(--gutter); }
+    .home-meet-copy { padding-inline: var(--gutter); }
+    .home-meet-photo { min-height: 0; height: 62vw; }
+    .home-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
+    .home-wall figure { grid-column: span var(--cm); }
+    .home-wall button { height: var(--hm); }
+  }
+  /* Hai nút đầu trang phải vừa một hàng: nút Đăng ký ngay hiện sau khi hỏi DB, xuống dòng là đẩy cả trang. */
+  @media (max-width: 420px) {
+    .home-actions { gap: 8px; }
+    .home-actions .site-btn { padding: 0 16px; }
+    .home-actions .site-btn svg { display: none; }
+  }
+}
+
+/* Lúc phóng ảnh: thanh trên nằm chung nền với trang, nền chỉ mờ chuyển. */
+html[data-zoom] .site-nav { view-transition-name: none; }
+html[data-zoom]::view-transition-group(home-photo) { animation-duration: .38s; animation-timing-function: var(--ease-out); }
+html[data-zoom]::view-transition-old(root), html[data-zoom]::view-transition-new(root) { animation-duration: .3s; }

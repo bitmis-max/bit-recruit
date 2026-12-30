@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ParsedData } from "../../lib/files/parse";
 import { friendlyError } from "../../lib/ui/friendly-error";
 
@@ -44,6 +45,22 @@ export function useReloadOnAdminChange(reload: () => void) {
       window.removeEventListener(MEMBERS_CHANGED, handler);
     };
   }, []);
+}
+
+/**
+ * Đường dẫn kèm yêu cầu, vd. `/manage-clubs/members?mo=<id>` (ô Tìm nhanh, trang Tổng quan): khi màn `path` đang mở
+ * và `data` đã tải thì gọi `apply(params)`. Trả `true` là đã làm xong, tham số được xóa khỏi địa chỉ;
+ * trả `false` (vd. chưa thấy dòng cần mở) thì thử lại khi `data` đổi.
+ */
+export function useLinkParams(path: string, data: unknown, apply: (params: URLSearchParams) => boolean) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  const latest = useRef(apply);
+  useEffect(() => { latest.current = apply; });
+  useEffect(() => {
+    if (query && data && pathname === path && latest.current(new URLSearchParams(query))) router.replace(path, { scroll: false });
+  }, [query, data, pathname, path, router]);
 }
 
 /** Gọi API JSON mà không ném lỗi: phản hồi không phải JSON hoặc mất mạng vẫn trả `error` tiếng Việt. */

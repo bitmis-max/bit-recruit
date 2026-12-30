@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,23 +24,27 @@ import { ApplicationsManager } from "./recruitment/ApplicationsManager";
 import { InterviewsManager } from "./recruitment/InterviewsManager";
 import { MailMergeApp } from "../MailMergeApp";
 import { AdminOverview } from "./AdminOverview";
-import { Badge } from "./ui/Badge";
+import { QuickSearch } from "./QuickSearch";
 import { Button, ButtonLink } from "./ui/Button";
 import { inputClass } from "./ui/Field";
 import { Icon, type IconName } from "./ui/Icon";
 import { Notice } from "./ui/Notice";
 import { PageHeader } from "./ui/PageHeader";
+import { useDialog } from "./useDialog";
 
 export type { AdminClub } from "./AdminClubContext";
 
 function NoPermission({ permission }: { permission: ClubPermission }) {
-  return <section className="mx-auto max-w-6xl p-5 sm:p-8"><PageHeader title={`Bạn chưa được cấp quyền “${permissionLabel(permission)}”`} /><Notice tone="warning" action={<ButtonLink href="/manage-clubs" variant="secondary" size="sm">Về trang Tổng quan</ButtonLink>}>Tài khoản của bạn chưa có quyền dùng mục này trong CLB hiện tại. Hãy nhờ Chủ nhiệm cấp quyền ở mục Thành viên.</Notice></section>;
+  return <section><PageHeader title={`Bạn chưa được cấp quyền “${permissionLabel(permission)}”`} /><Notice tone="warning" action={<ButtonLink href="/manage-clubs" variant="secondary" size="sm">Về trang Tổng quan</ButtonLink>}>Tài khoản của bạn chưa có quyền dùng mục này trong CLB hiện tại. Hãy nhờ Chủ nhiệm cấp quyền ở mục Thành viên.</Notice></section>;
 }
 
 export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: AdminClub[]; selectedClubId: string; email: string; children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  // Điện thoại: menu là ngăn trượt từ trái, mở thì giữ focus bên trong, Esc để đóng.
+  const sidebar = useDialog<HTMLElement>(() => setMenuOpen(false), menuOpen);
   const [visitedTabs, setVisitedTabs] = useState<string[]>([pathname]);
   useEffect(() => {
     setVisitedTabs((visited) => visited.includes(pathname) ? visited : [...visited, pathname]);
@@ -69,13 +74,16 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
     events.forEach((name) => window.addEventListener(name, refresh));
     return () => { active = false; events.forEach((name) => window.removeEventListener(name, refresh)); };
   }, [selectedClubId, isStaff, canRecruit, pathname]);
-  // Menu trên điện thoại phủ cả màn hình: Esc để đóng.
   useEffect(() => {
-    if (!menuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      // Đang mở form hay hộp xác nhận thì không chen vào.
+      if (![...document.querySelectorAll('[aria-modal="true"]')].some((node) => node.getClientRects().length)) setSearching(true);
+    };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menuOpen]);
+  }, []);
   async function selectClub(id: string) {
     setAdminClubCookie(id);
     router.refresh();
@@ -84,7 +92,7 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
     await getSupabaseClient()?.auth.signOut();
     router.replace("/login");
   }
-  if (!clubs.length) return <main className="mx-auto max-w-xl p-10"><h1 className="text-xl font-bold">Chưa có CLB được gán</h1><p className="mt-2 text-sm text-zinc-600">Tài khoản cần có thành viên đang hoạt động trong bảng club_members.</p><Button variant="secondary" onClick={signOut} className="mt-5">Đăng xuất</Button></main>;
+  if (!clubs.length) return <main className="mx-auto max-w-xl p-10 text-[15px] leading-normal"><h1 className="font-display text-[34px] font-extrabold leading-[1.1]">Chưa có CLB được gán</h1><p className="mt-2 text-sm text-muted">Tài khoản cần có thành viên đang hoạt động trong bảng club_members.</p><Button variant="secondary" onClick={signOut} className="mt-5">Đăng xuất</Button></main>;
   const navGroups: { title?: string; links: { href: string; label: string; icon: IconName; allowed: boolean; badge?: { count: number; tone: "warning" | "danger"; hint: string } }[] }[] = [
     { links: [{ href: "/manage-clubs", label: "Tổng quan", icon: "home", allowed: true }] },
     { title: "Tuyển thành viên", links: [
@@ -128,40 +136,46 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
     { href: "/manage-clubs/recruitment/applications", permission: "recruitment", content: <ApplicationsManager /> },
     { href: "/manage-clubs/recruitment/interviews", permission: "recruitment", content: <InterviewsManager /> },
     { href: "/manage-clubs/form-templates", permission: "recruitment", content: <FormTemplatesManager /> },
-    { href: "/manage-clubs/mail", permission: "mail", content: <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8"><MailMergeApp /></div> },
+    { href: "/manage-clubs/mail", permission: "mail", content: <MailMergeApp /> },
   ];
   const activeTab = tabViews.find((tab) => tab.href === pathname);
   // Keep visited tab trees mounted so their loaded data and form state survive navigation.
   const visibleTabs = tabViews.filter((tab) => visitedTabs.includes(tab.href) || tab.href === activeTab?.href);
-  return <AdminClubProvider value={{ id: selectedClubId, role: current?.role ?? "member", permissions: current?.permissions ?? [], isHead: current?.isHead ?? false, teamId: current?.teamId ?? null, title: current?.title ?? null, fullName: current?.fullName ?? null }}><div className="min-h-screen bg-zinc-50 text-zinc-900 md:flex">
-    {/* Điện thoại: thanh trên gọn, luôn dính; menu mở ra phủ phần còn lại của màn hình. */}
-    <div className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-zinc-200 bg-white px-2 md:hidden">
-      <button type="button" aria-expanded={menuOpen} aria-controls="admin-sidebar" aria-label={menuOpen ? "Đóng menu" : "Mở menu"} onClick={() => setMenuOpen((open) => !open)} className="flex size-11 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600"><Icon name={menuOpen ? "close" : "menu"} size={20} /></button>
-      <p className="min-w-0 truncate text-sm font-semibold">{menuOpen ? "Menu" : currentLabel}</p>
+  return <AdminClubProvider value={{ id: selectedClubId, role: current?.role ?? "member", permissions: current?.permissions ?? [], isHead: current?.isHead ?? false, teamId: current?.teamId ?? null, title: current?.title ?? null, fullName: current?.fullName ?? null }}><div className="min-h-dvh bg-white text-[15px] leading-normal text-ink lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:bg-canvas">
+    <div className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-white pl-3.5 pr-2 lg:hidden">
+      <Image src="/logo.png" alt="" width={32} height={32} className="size-8 shrink-0 object-contain" />
+      <p className="mr-auto min-w-0 truncate font-semibold">{currentLabel}</p>
+      <Button variant="ghost" icon="search" aria-label="Tìm nhanh" onClick={() => setSearching(true)} />
+      <Button aria-label="Mở menu" aria-expanded={menuOpen} aria-controls="admin-sidebar" onClick={() => setMenuOpen(true)}>Menu</Button>
     </div>
-    {/* Desktop: thanh bên đứng yên bằng chiều cao màn hình; phần menu tự cuộn, tên và nút Đăng xuất luôn ở đáy. */}
-    <aside id="admin-sidebar" className={`${menuOpen ? "flex" : "hidden"} fixed inset-x-0 bottom-0 top-14 z-30 flex-col border-zinc-200 bg-white md:sticky md:top-0 md:z-auto md:flex md:h-screen md:w-59 md:shrink-0 md:border-r`}>
-      <div className="px-5 pb-3 pt-4">
-        <Link href="/" className="inline-flex min-h-6 items-center rounded text-xs font-bold uppercase tracking-widest text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">BIT · Quản trị</Link>
-        {clubs.length > 1
-          ? <select aria-label="Chọn CLB" value={selectedClubId} onChange={(e) => void selectClub(e.target.value)} className={`${inputClass} mt-1`}>{clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}</select>
-          : <p className="break-words text-[13px] text-zinc-600">{current?.name}</p>}
+    <div aria-hidden="true" onClick={() => setMenuOpen(false)} className={`fixed inset-0 z-40 bg-ink/40 transition-opacity duration-300 lg:hidden ${menuOpen ? "" : "pointer-events-none opacity-0"}`} />
+    {/* Phần menu tự cuộn; tên và nút Đăng xuất luôn ở đáy. */}
+    <aside ref={sidebar} id="admin-sidebar" tabIndex={-1} className={`flex flex-col bg-canvas outline-none lg:sticky lg:top-0 lg:h-dvh max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:w-[min(300px,86vw)] ${menuOpen ? "max-lg:[transition:translate_.3s_var(--ease-drawer)]" : "max-lg:invisible max-lg:-translate-x-full max-lg:[transition:translate_.3s_var(--ease-drawer),visibility_0s_.3s]"}`}>
+      <div className="px-2.5 pt-3.5">
+        <Link href="/" className="flex items-center gap-2.5 rounded-lg px-2 pb-3.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+          <Image src="/logo.png" alt="" width={40} height={40} className="size-10 shrink-0 object-contain" />
+          <span><b className="block font-display text-[21px] font-extrabold leading-[1.05]">BIT</b><span className="block text-[13px] text-muted">Quản trị</span></span>
+        </Link>
+        {clubs.length > 1 && <select aria-label="Chọn CLB" value={selectedClubId} onChange={(e) => void selectClub(e.target.value)} className={`${inputClass} mb-1.5`}>{clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}</select>}
+        <button type="button" onClick={() => { setMenuOpen(false); setSearching(true); }} className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 text-muted transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary max-lg:min-h-11"><Icon name="search" size={17} />Tìm nhanh<kbd aria-hidden="true" className="ml-auto font-sans text-xs max-lg:hidden">Ctrl K</kbd></button>
       </div>
-      <nav aria-label="Điều hướng quản trị" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">{groups.map((group, index) => <div key={group.title ?? index} className={group.title ? "mt-4" : ""}>
-        {group.title && <p className="px-3 pb-1 text-xs font-medium text-zinc-500">{group.title}</p>}
+      <nav aria-label="Điều hướng quản trị" className="mt-1.5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-3 [scrollbar-width:thin]">{groups.map((group, index) => <div key={group.title ?? index}>
+        {group.title && <p className="px-2.5 pb-1 pt-3.5 text-[13px] font-semibold text-muted">{group.title}</p>}
         <ul>{group.links.map((link) => {
           const active = pathname === link.href;
-          return <li key={link.href}><Link href={link.href} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 py-1 text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 md:min-h-8 ${active ? "bg-emerald-50 font-semibold text-emerald-800" : "font-medium text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900"}`}>
-            <Icon name={link.icon} className={active ? "text-emerald-700" : "text-zinc-500"} /><span className="min-w-0 flex-1">{link.label}</span>
-            {!!link.badge?.count && <Badge tone={link.badge.tone}>{link.badge.count > 99 ? "99+" : link.badge.count}<span className="sr-only"> {link.badge.hint}</span></Badge>}
+          return <li key={link.href}><Link href={link.href} aria-current={active ? "page" : undefined} onClick={() => setMenuOpen(false)} className={`flex min-h-[34px] items-center gap-2.5 rounded-lg px-2.5 py-1 transition-colors duration-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary max-lg:min-h-11 max-lg:text-base ${active ? "bg-active font-semibold" : "font-medium hover:bg-wash"}`}>
+            <Icon name={link.icon} size={18} className={`shrink-0 ${active ? "text-ink" : "text-muted"}`} /><span className="min-w-0 flex-1">{link.label}</span>
+            {!!link.badge?.count && <span className={`min-w-[22px] rounded-md px-1.5 py-px text-center text-[13px] font-bold tabular-nums ${link.badge.tone === "danger" ? "bg-danger text-white" : "bg-bit-yellow text-ink"}`}>{link.badge.count > 99 ? "99+" : link.badge.count}<span className="sr-only"> {link.badge.hint}</span></span>}
           </Link></li>;
         })}</ul>
       </div>)}</nav>
-      <div className="flex items-center gap-2 border-t border-zinc-200 py-3 pl-5 pr-3">
-        <div className="min-w-0 flex-1"><p title={email} className="truncate text-[13px] font-semibold text-zinc-900">{current?.fullName || email}</p><p className="truncate text-xs text-zinc-500">{current?.title || (current?.isHead ? "Chủ nhiệm" : roleLabel(current?.role ?? "member"))}</p></div>
-        <Button variant="ghost" size="sm" onClick={signOut} className="px-2! hover:text-rose-700">Đăng xuất</Button>
+      <div className="flex items-center gap-2 border-t border-line pb-3 pl-4 pr-2 pt-3">
+        <div className="min-w-0 flex-1 leading-tight"><p title={email} className="truncate text-[14px] font-semibold">{current?.fullName || email}</p><p className="mt-0.5 truncate text-[13px] text-muted">{current?.title || (current?.isHead ? "Chủ nhiệm" : roleLabel(current?.role ?? "member"))}</p></div>
+        <Button variant="ghost" size="sm" onClick={signOut} className="px-2!">Đăng xuất</Button>
       </div>
     </aside>
-    <main className="min-w-0 flex-1">{visibleTabs.map((tab) => <div key={tab.href} hidden={tab.href !== activeTab?.href}>{can(tab.permission) ? tab.content : <NoPermission permission={tab.permission!} />}</div>)}{!activeTab && children}</main>
+    {/* Khung trắng chứa mọi màn. Không đặt z-index/transform ở đây: ngăn kéo và hộp thoại nằm bên trong phải phủ được cả menu. */}
+    <main className="min-w-0 bg-white lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:border-line">{visibleTabs.map((tab) => <div key={tab.href} hidden={tab.href !== activeTab?.href} className="ui-screen mx-auto max-w-[1240px] px-4 pb-16 pt-5 sm:px-6 lg:px-10 lg:pt-7">{can(tab.permission) ? tab.content : <NoPermission permission={tab.permission!} />}</div>)}{!activeTab && children}</main>
+    <QuickSearch open={searching} links={groups.flatMap((group) => group.links)} onClose={() => setSearching(false)} />
   </div></AdminClubProvider>;
 }

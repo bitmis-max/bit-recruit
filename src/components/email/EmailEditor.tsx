@@ -12,6 +12,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, type EditorState } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import type { Node as ProseMirrorNode } from "prosemirror-model";
+import { VARIABLE_REGEX } from "../../lib/email/template";
 
 const VariableHighlight = Extension.create({
   name: "variableHighlight",
@@ -21,14 +22,13 @@ const VariableHighlight = Extension.create({
         props: {
           decorations(state: EditorState) {
             const decorations: Decoration[] = [];
-            const regex = /{{\s*[\w.-]+\s*}}/g;
             state.doc.descendants((node: ProseMirrorNode, pos: number) => {
               if (!node.isText) {
                 return;
               }
               const text = node.text ?? "";
               let match: RegExpExecArray | null = null;
-              const nodeRegex = new RegExp(regex);
+              const nodeRegex = new RegExp(VARIABLE_REGEX);
               while ((match = nodeRegex.exec(text)) !== null) {
                 const from = pos + match.index;
                 const to = from + match[0].length;
@@ -102,7 +102,7 @@ export function EmailEditor({
     editorProps: {
       attributes: {
         class:
-          "editor-content min-h-[280px] rounded-lg border border-zinc-300 bg-white p-4 text-sm text-zinc-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-600/20",
+          "editor-content min-h-[300px] px-3.5 py-3 text-sm text-ink outline-none [overflow-wrap:anywhere] max-lg:min-h-[220px] max-lg:text-base",
         role: "textbox",
         "aria-multiline": "true",
         "aria-label": "Nội dung thư",
@@ -130,36 +130,35 @@ export function EmailEditor({
   }, [editor, value]);
 
   return (
-    <section className="flex flex-col gap-3">
-      <div role="toolbar" aria-label="Định dạng thư" className="flex flex-wrap items-center gap-1">
-        {toolGroups.map((group, index) => (
-          <div key={group.name} className="flex flex-wrap items-center gap-1">
-            {index > 0 && <div className="mx-1 h-6 w-px bg-zinc-200" aria-hidden="true" />}
-            {group.tools.map((tool) => {
-              const active = editor ? tool.active(editor) : false;
-              return (
-                <button
-                  key={tool.label}
-                  type="button"
-                  aria-label={tool.label}
-                  aria-pressed={active}
-                  title={tool.label}
-                  disabled={!canUpdate}
-                  onClick={() => editor && tool.run(editor)}
-                  className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 ${active
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
-                  }`}
-                >
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={tool.stroke ?? 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{tool.icon}</svg>
-                </button>
-              );
-            })}
-          </div>
-        ))}
+    <section>
+      <div className="rounded-lg border border-line-strong bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-primary focus-within:ring-3 focus-within:ring-bit-blue/20">
+        <div role="toolbar" aria-label="Định dạng thư" className="flex flex-wrap items-center gap-0.5 border-b border-line p-1">
+          {toolGroups.map((group, index) => (
+            <div key={group.name} className="flex items-center gap-0.5">
+              {index > 0 && <div className="mx-1 h-5 w-px bg-line" aria-hidden="true" />}
+              {group.tools.map((tool) => {
+                const active = editor ? tool.active(editor) : false;
+                return (
+                  <button
+                    key={tool.label}
+                    type="button"
+                    aria-label={tool.label}
+                    aria-pressed={active}
+                    title={tool.label}
+                    disabled={!canUpdate}
+                    onClick={() => editor && tool.run(editor)}
+                    className={`inline-flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 max-lg:h-11 max-lg:w-9 ${active ? "bg-active text-ink" : "text-muted hover:bg-wash hover:text-ink"}`}
+                  >
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={tool.stroke ?? 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{tool.icon}</svg>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+        <EditorContent editor={editor} />
       </div>
-      <EditorContent editor={editor} />
-      <p className="text-xs text-zinc-500">Kích thước: <span className="tabular-nums">{value.length} ký tự</span></p>
+      <p className="mt-1 text-xs text-muted">Kích thước: <span className="tabular-nums">{value.length} ký tự</span></p>
     </section>
   );
 }

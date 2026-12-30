@@ -1,5 +1,6 @@
 import { MemberProfile } from "../../components/member/MemberProfile";
+import { PageTransition } from "../../components/site/PageTransition";
 
 export default function MePage() {
-  return <MemberProfile />;
+  return <PageTransition><MemberProfile /></PageTransition>;
 }

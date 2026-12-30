@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback } from "react";
 export type RecipientRow = Record<string, string> & {
   __id: string;
   __status: "pending" | "sent" | "failed";
+  /** Lý do gửi lỗi của riêng người này. */
+  __error?: string;
 };
 
 // Chỉ lưu tiêu đề, nội dung và mẫu. KHÔNG lưu danh sách người nhận (dữ liệu cá nhân) vào trình duyệt.
@@ -150,9 +152,7 @@ export function useTemplates(clubId: string) {
     });
   }, [ready, clubId, html, selectedTemplate, subject]);
 
-  const handleCreateTemplate = useCallback(() => {
-    const name = window.prompt("Tên template?");
-    if (!name) return;
+  const handleCreateTemplate = useCallback((name: string) => {
     const next = [{ id: crypto.randomUUID(), name, subject, html }, ...templates];
     setTemplates(next);
     writeStorage(keysFor(clubId).templates, JSON.stringify(next));
@@ -161,8 +161,6 @@ export function useTemplates(clubId: string) {
 
   const handleDeleteTemplate = useCallback(() => {
     if (!selectedTemplate) return;
-    const confirmed = window.confirm("Xóa template này?");
-    if (!confirmed) return;
     const next = templates.filter((template) => template.id !== selectedTemplate);
     setTemplates(next);
     writeStorage(keysFor(clubId).templates, JSON.stringify(next));

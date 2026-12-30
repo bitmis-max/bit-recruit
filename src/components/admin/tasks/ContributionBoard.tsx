@@ -7,13 +7,14 @@ import { friendlyError } from "../../../lib/ui/friendly-error";
 import { useCurrentAdminClub } from "../AdminClubContext";
 import { roleLabel } from "../roles";
 import { useReloadOnAdminChange } from "../adminClient";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { Field, inputClass } from "../ui/Field";
 import { FilterTabs } from "../ui/FilterTabs";
 import { Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
-import { Panel } from "../ui/Panel";
+import { Progress } from "../ui/Progress";
 
 type Range = { from: string; to: string };
 type RawRow = { member_id: string; full_name: string; team_id: string | null; team_ids: string[] | null; role: string; is_active: boolean; assigned: number; done_on_time: number; done_late: number; missed: number; pending: number };
@@ -53,6 +54,17 @@ function compareRows(mode: SortMode) {
     return (mode === "rate-asc" ? a.rate - b.rate : b.rate - a.rate) || a.full_name.localeCompare(b.full_name, "vi");
   };
 }
+
+// Màn rộng: đầu bảng dính trên cùng khi cuộn. Dùng bóng thay viền vì viền của ô dính bị trôi theo bảng.
+const headCell = "bg-white pb-2 pt-2.5 text-[13px] font-medium text-muted shadow-[inset_0_-1px_0_var(--color-line)] lg:sticky lg:top-0 lg:z-[1]";
+const numberCell = "py-3 pr-1 text-right tabular-nums max-lg:hidden xl:pr-5";
+const numbers: { label: string; key: "assigned" | "done_on_time" | "done_late" | "missed" | "pending"; tone: string }[] = [
+  { label: "Được giao", key: "assigned", tone: "" },
+  { label: "Đúng hạn", key: "done_on_time", tone: "text-success" },
+  { label: "Trễ", key: "done_late", tone: "text-warning-ink" },
+  { label: "Bỏ lỡ", key: "missed", tone: "font-semibold text-danger" },
+  { label: "Đang chờ", key: "pending", tone: "text-muted" },
+];
 
 export function ContributionBoard() {
   const supabase = getSupabaseClient();
@@ -106,7 +118,7 @@ export function ContributionBoard() {
     setApplied(inputs);
   }
 
-  return <section className="mx-auto max-w-6xl p-5 sm:p-8">
+  return <section>
     <PageHeader title="Đóng góp" description="Xem ai hoàn thành việc được giao, ai không. Bảng chỉ để tham khảo, hệ thống không tự động xử lý ai." />
     {error && <Notice tone="error">{error}</Notice>}
     {loaded?.error && <Notice tone="error">{loaded.error}</Notice>}
@@ -116,50 +128,45 @@ export function ContributionBoard() {
 
     {canWrite && <>
       <form onSubmit={apply} className="mb-5">
-        <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+        <div className="grid items-end gap-3 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap">
           <Field label="Từ ngày" className="min-w-0 sm:min-w-40"><input type="date" required suppressHydrationWarning value={inputs.from} max={inputs.to || undefined} onChange={(event) => setInputs({ ...inputs, from: event.target.value })} className={inputClass} /></Field>
           <Field label="Đến ngày" className="min-w-0 sm:min-w-40"><input type="date" required suppressHydrationWarning value={inputs.to} min={inputs.from || undefined} onChange={(event) => setInputs({ ...inputs, to: event.target.value })} className={inputClass} /></Field>
-          <Button type="submit" variant="primary" disabled={!loaded}>{loaded ? "Xem" : "Đang tải…"}</Button>
-          <Button variant="ghost" onClick={() => { const next = defaultRange(); setInputs(next); setApplied(next); setError(""); }}>90 ngày gần nhất</Button>
+          <Button type="submit" variant="primary" className="lg:h-10!" disabled={!loaded}>{loaded ? "Xem" : "Đang tải…"}</Button>
+          <Button variant="ghost" className="lg:h-10!" onClick={() => { const next = defaultRange(); setInputs(next); setApplied(next); setError(""); }}>90 ngày gần nhất</Button>
         </div>
-        <p className="mt-2 text-xs text-zinc-500">Chỉ tính các việc có hạn chót trong khoảng ngày này.</p>
+        <p className="mt-2 text-xs text-muted">Chỉ tính các việc có hạn chót trong khoảng ngày này.</p>
       </form>
 
-      <Panel padded={false} className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-zinc-100 pr-2">
-          <FilterTabs label="Lọc thành viên" value={onlyFlagged ? "flagged" : "all"} onChange={(value) => setOnlyFlagged(value === "flagged")} options={[{ value: "all", label: "Tất cả", count: loaded ? rows.length : undefined }, { value: "flagged", label: "Cần nhắc nhở", count: loaded ? flaggedCount : undefined }]} />
-          <div className="ml-auto flex items-center gap-2 py-2 pl-2">
-            <select aria-label="Sắp xếp" value={sort} onChange={(event) => setSort(event.target.value as SortMode)} className={`${inputClass} w-auto!`}><option value="rate-asc">Tỉ lệ thấp nhất trước</option><option value="rate-desc">Tỉ lệ cao nhất trước</option><option value="name">Theo tên</option></select>
-            <Button variant="ghost" size="sm" icon="refresh" aria-label="Tải lại bảng đóng góp" title="Tải lại" onClick={() => setReloadKey((value) => value + 1)} />
-          </div>
+      <div className="flex flex-wrap items-end gap-x-3 border-b border-line">
+        <div className="-mb-px min-w-0 flex-auto"><FilterTabs label="Lọc thành viên" value={onlyFlagged ? "flagged" : "all"} onChange={(value) => setOnlyFlagged(value === "flagged")} options={[{ value: "all", label: "Tất cả", count: loaded ? rows.length : undefined }, { value: "flagged", label: "Cần nhắc nhở", count: loaded ? flaggedCount : undefined }]} /></div>
+        <div className="flex items-center gap-2 py-1.5 max-sm:w-full">
+          <select aria-label="Sắp xếp" value={sort} onChange={(event) => setSort(event.target.value as SortMode)} className={`${inputClass} sm:w-auto!`}><option value="rate-asc">Tỉ lệ thấp nhất trước</option><option value="rate-desc">Tỉ lệ cao nhất trước</option><option value="name">Theo tên</option></select>
+          <Button variant="ghost" size="sm" icon="refresh" aria-label="Tải lại bảng đóng góp" title="Tải lại" onClick={() => setReloadKey((value) => value + 1)} />
         </div>
-        {onlyFlagged && flaggedCount > 0 && <p className="border-b border-zinc-100 px-4 py-2.5 text-xs text-zinc-600 sm:px-5">Sau khi trao đổi, Ban chủ chốt có thể đặt ngừng hoạt động ở mục <Link href="/manage-clubs/members" className="font-medium text-emerald-800 underline">Quản lý thành viên</Link>.</p>}
-        {!loaded ? <div role="status" aria-label="Đang tải bảng đóng góp" className="space-y-2 p-4 sm:p-5">{[0, 1, 2, 3].map((item) => <div key={item} className="h-10 animate-pulse rounded-lg bg-zinc-100" />)}</div>
-          : !rows.length ? <EmptyState title="Chưa có dữ liệu" description="CLB chưa có thành viên hoặc chưa có việc nào trong khoảng này." />
-          : !shown.length ? <EmptyState title="Không có ai cần nhắc nhở trong khoảng này" />
-          : <div role="region" aria-label="Bảng đóng góp, cuộn ngang để xem đủ cột" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead className="bg-zinc-50 text-xs text-zinc-600"><tr>
-                <th scope="col" className="sticky left-0 bg-zinc-50 px-4 py-2 text-left font-medium sm:px-5">Thành viên</th>
-                {["Được giao", "Đúng hạn", "Trễ", "Bỏ lỡ", "Đang chờ"].map((label) => <th key={label} scope="col" className="px-3 py-2 text-right font-medium">{label}</th>)}
-                <th scope="col" className="px-4 py-2 text-left font-medium sm:px-5">Tỉ lệ hoàn thành</th>
-              </tr></thead>
-              <tbody className="divide-y divide-zinc-100">{shown.map((row) => <tr key={row.member_id} className="hover:bg-zinc-50/60">
-                <th scope="row" className="sticky left-0 min-w-36 max-w-[220px] bg-white px-4 py-2.5 text-left font-normal sm:px-5">
-                  <p className="break-words font-medium">{row.full_name}{!row.is_active && <span className="ml-2 text-xs font-normal text-zinc-500">Ngừng hoạt động</span>}{row.flagged && <span className="ml-2 inline-block rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800">Cần nhắc nhở</span>}</p>
-                  <p className="mt-0.5 break-words text-xs text-zinc-500">{[(row.team_ids ?? []).map((id) => loaded.teams.get(id)).filter(Boolean).join(", "), roleLabel(row.role)].filter(Boolean).join(" · ")}</p>
-                </th>
-                <td className="px-3 py-2.5 text-right tabular-nums">{row.assigned}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-emerald-800">{row.done_on_time}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-amber-800">{row.done_late}</td>
-                <td className={`px-3 py-2.5 text-right tabular-nums ${row.missed ? "font-semibold text-rose-800" : ""}`}>{row.missed}</td>
-                <td className="px-3 py-2.5 text-right tabular-nums text-zinc-600">{row.pending}</td>
-                <td className="px-4 py-2.5 sm:px-5">{row.rate === null ? <span className="text-xs text-zinc-500">Chưa có việc tới hạn</span> : <div className="flex items-center gap-2"><div role="presentation" className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-zinc-100"><div className={`h-full ${row.flagged ? "bg-rose-600" : "bg-emerald-600"}`} style={{ width: `${Math.round(row.rate * 100)}%` }} /></div><span className="tabular-nums">{Math.round(row.rate * 100)}%</span></div>}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>}
-        <p className="border-t border-zinc-100 px-4 py-3 text-xs text-zinc-500 sm:px-5">Tỉ lệ hoàn thành = (đúng hạn + trễ) / (được giao − đang chờ). “Bỏ lỡ” gồm việc bị đánh dấu chưa hoàn thành và việc quá hạn mà chưa xong. Nhãn “Cần nhắc nhở” hiện khi có từ 3 việc đã tới hạn trở lên và tỉ lệ dưới 50%.</p>
-      </Panel>
+      </div>
+      {onlyFlagged && flaggedCount > 0 && <p className="border-b border-line py-3 text-[14px] text-muted">Sau khi trao đổi, Ban chủ chốt có thể đặt ngừng hoạt động ở mục <Link href="/manage-clubs/members" className="font-medium text-primary underline underline-offset-2">Quản lý thành viên</Link>.</p>}
+      {!loaded ? <div role="status" aria-label="Đang tải bảng đóng góp" className="space-y-4 py-5">{[0, 1, 2, 3].map((item) => <div key={item} className="h-10 animate-pulse rounded-lg bg-wash" />)}</div>
+        : loaded.error ? null
+        : !rows.length ? <EmptyState title="Chưa có dữ liệu" description="CLB chưa có thành viên hoặc chưa có việc nào trong khoảng này." />
+        : !shown.length ? <EmptyState title="Không có ai cần nhắc nhở trong khoảng này" />
+        : <table aria-label="Bảng đóng góp" className="w-full table-fixed text-left">
+          {/* Màn hẹp: mỗi người một dòng tên + tỉ lệ, các số nằm ngang bên dưới. */}
+          <thead className="max-lg:sr-only"><tr>
+            <th scope="col" className={`${headCell} pr-4`}>Thành viên</th>
+            <th scope="col" className={`${headCell} pr-6 lg:w-[22%] xl:w-[27%]`}>Tỉ lệ hoàn thành</th>
+            {numbers.map((column) => <th key={column.key} scope="col" className={`${headCell} whitespace-nowrap pr-1 text-right max-lg:hidden lg:w-[10.5%] xl:w-[9.5%] xl:pr-5`}>{column.label}</th>)}
+          </tr></thead>
+          <tbody>{shown.map((row) => <tr key={row.member_id} className="border-b border-line py-3 transition-colors duration-100 hover:bg-canvas max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_116px] max-lg:gap-x-4">
+            <th scope="row" className="min-w-0 font-normal lg:py-3 lg:pr-4">
+              <p className="flex flex-wrap items-center gap-x-2 font-semibold"><span className="min-w-0 break-words">{row.full_name}</span>{!row.is_active && <span className="text-xs font-normal text-muted">Ngừng hoạt động</span>}{row.flagged && <Badge tone="danger">Cần nhắc nhở</Badge>}</p>
+              <p className="break-words text-[14px] text-muted">{[(row.team_ids ?? []).map((id) => loaded.teams.get(id)).filter(Boolean).join(", "), roleLabel(row.role)].filter(Boolean).join(" · ")}</p>
+            </th>
+            <td className="lg:py-3 lg:pr-6">{row.rate === null ? <span className="block text-[14px] text-muted max-lg:text-right">Chưa có việc tới hạn</span> : <div className="flex items-center gap-2.5 max-lg:min-h-6"><Progress value={row.rate} tone={row.flagged ? "red" : "blue"} className="flex-1" /><b className="w-11 text-right font-semibold tabular-nums">{Math.round(row.rate * 100)}%</b></div>}</td>
+            <td className="col-span-full lg:hidden"><p className="mt-1 flex flex-wrap gap-x-3 text-[14px] text-muted">{numbers.map((column) => <span key={column.key} className="whitespace-nowrap">{column.label} <b className={`font-semibold tabular-nums ${row[column.key] && column.tone ? column.tone : "text-ink"}`}>{row[column.key]}</b></span>)}</p></td>
+            {numbers.map((column) => <td key={column.key} className={`${numberCell} ${row[column.key] ? column.tone : "text-muted"}`}>{row[column.key]}</td>)}
+          </tr>)}</tbody>
+        </table>}
+      <p className="mt-4 max-w-[80ch] text-xs text-muted">Tỉ lệ hoàn thành = (đúng hạn + trễ) / (được giao − đang chờ). “Bỏ lỡ” gồm việc bị đánh dấu chưa hoàn thành và việc quá hạn mà chưa xong. Nhãn “Cần nhắc nhở” hiện khi có từ 3 việc đã tới hạn trở lên và tỉ lệ dưới 50%.</p>
     </>}
   </section>;
 }

@@ -1,0 +1,58 @@
+@layer components {
+  .clubs-head { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: 24px clamp(24px, 4vw, 64px); background: var(--chapter); padding: clamp(28px, 4vw, 64px) var(--gutter) clamp(40px, 5vw, 80px); }
+  .clubs-head h1 { font-size: clamp(36px, 6.4vw, 112px); }
+  .clubs-photo { height: clamp(240px, 46vw, 680px); margin: 0; background: linear-gradient(var(--chapter) 50%, #fff 50%); padding: 0 var(--gutter); }
+  .clubs-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; }
+
+  .clubs-list-head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 28px clamp(24px, 5vw, 88px); padding-block: clamp(48px, 6vw, 96px); }
+  .clubs-jump { display: flex; flex-wrap: wrap; gap: 8px; }
+  .clubs-jump a { display: inline-flex; min-height: 44px; max-width: 100%; align-items: center; background: var(--color-ink); padding: 8px 16px; color: #fff; font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; text-decoration: none; transition: transform .16s var(--ease-out), background-color .2s; }
+  .clubs-jump a:active { transform: scale(.97); }
+  @media (hover: hover) { .clubs-jump a:hover { background: #22314f; } }
+  .clubs-anchor { display: block; scroll-margin-top: -16px; }
+
+  /* Mỗi ban một khối màu phủ gần kín màn hình; cuộn tới khối sau thì nó trượt đè lên khối trước, ảnh thu dần về đúng cỡ. */
+  .clubs-team { display: grid; min-height: calc(100svh - var(--nav-h)); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--tone); }
+  .clubs-team:nth-of-type(4n + 1) { --tone: var(--color-bit-blue); }
+  .clubs-team:nth-of-type(4n + 2) { --tone: var(--color-bit-yellow); }
+  .clubs-team:nth-of-type(4n + 3) { --tone: var(--color-bit-red); }
+  .clubs-team:nth-of-type(4n) { --focus: var(--color-bit-yellow); --tone: var(--color-ink); color: #fff; }
+  .clubs-team:not(:nth-of-type(4n)) { --dot: var(--color-ink); }
+  .clubs-team-copy { display: flex; flex-direction: column; justify-content: space-between; gap: 36px; padding: clamp(32px, 4vw, 64px) var(--gutter); }
+  .clubs-team h3 { margin: 0; font-family: var(--font-display); font-size: clamp(40px, 6vw, 104px); font-weight: 800; letter-spacing: -.01em; line-height: 1.04; overflow-wrap: anywhere; }
+  .clubs-team p { margin: 0; overflow-wrap: anywhere; }
+  .clubs-team ul, .clubs-team-teaser { max-width: 34em; font-size: clamp(18px, 1.4vw, 21px); font-weight: 500; }
+  .clubs-team-foot { display: grid; gap: 10px; max-width: 40em; }
+  .clubs-team-foot b { display: block; }
+  .clubs-team figure { position: relative; overflow: clip; margin: 0; background: var(--color-wash); }
+  .clubs-team img { object-fit: cover; }
+
+  .clubs-team summary { list-style: none; }
+  .clubs-team summary::-webkit-details-marker { display: none; }
+  .clubs-more-close, details[open] .clubs-more-open { display: none; }
+  details[open] .clubs-more-close { display: inline; }
+  .clubs-team details p { max-width: 62ch; padding-top: 8px; white-space: pre-line; }
+  @media (prefers-reduced-motion: no-preference) { .clubs-team details[open] p { animation: site-after .35s var(--ease-out); } }
+
+  /* `--h` do TeamStack đo. Khối cao hơn màn hình thì cuộn hết khối rồi mới dính. Đi bằng phím Tab thì không xếp chồng, kẻo khối sau che mất nút đang chọn. */
+  .clubs-teams:not(:has(:focus-visible)) > .clubs-team { position: sticky; top: min(var(--nav-h), calc(100svh - var(--h, 9999px))); }
+  /* Quãng dừng cho kịp đọc trước khi khối sau trượt lên. Bóng cùng màu lấp quãng này khi không xếp chồng. */
+  @media (min-width: 901px) { .clubs-team:not(:last-of-type) { margin-bottom: 36svh; box-shadow: 0 36svh var(--tone); } }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .clubs-team img { animation: clubs-settle linear backwards; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+      .clubs-team h3 { animation: clubs-rise linear backwards; animation-timeline: view(); animation-range: entry 0px entry 360px; }
+    }
+  }
+  @media (max-width: 900px) {
+    .clubs-head, .clubs-list-head, .clubs-team { grid-template-columns: minmax(0, 1fr); }
+    .clubs-team { min-height: 0; }
+    .clubs-team figure { height: 62vw; }
+  }
+}
+
+/* Bấm tên ban thì cuộn mượt; chỉ bật lúc đó để không ảnh hưởng cuộn khi chuyển trang. */
+html:has(.clubs-jump a:focus) { scroll-behavior: smooth; }
+
+@keyframes clubs-settle { from { transform: scale(1.35); } }
+@keyframes clubs-rise { from { transform: translateY(30px); } }

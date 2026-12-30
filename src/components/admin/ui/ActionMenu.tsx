@@ -34,10 +34,10 @@ export function ActionMenu({ label, items, onSelect, icon = "chevron-down", vari
 
   return <>
     <span ref={trigger} className="inline-flex shrink-0"><Button variant={variant} size={size} icon={icon} disabled={disabled} className={className} aria-label={ariaLabel} popoverTarget={id}>{label}</Button></span>
-    <div ref={menu} id={id} popover="auto" onBeforeToggle={(event) => { if (event.newState === "open") requestAnimationFrame(place); }} className="fixed m-0 max-h-[60vh] min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 text-zinc-900 shadow-lg">
-      {items.map((item) => <button key={item.key} type="button" disabled={item.disabled} onClick={() => { menu.current?.hidePopover(); onSelect(item.key); }} className={`block min-h-11 w-full rounded-md px-3 py-1.5 text-left text-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-9 ${item.danger ? "text-rose-700 enabled:hover:bg-rose-50" : "enabled:hover:bg-zinc-100"}`}>
+    <div ref={menu} id={id} popover="auto" onBeforeToggle={(event) => { if (event.newState === "open") requestAnimationFrame(place); }} className="ui-menu fixed m-0 max-h-[60vh] min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-xl border border-line bg-white p-1 text-ink shadow-[0_18px_44px_rgb(15_26_48/.16)]">
+      {items.map((item) => <button key={item.key} type="button" disabled={item.disabled} onClick={() => { menu.current?.hidePopover?.(); onSelect(item.key); }} className={`block min-h-9 w-full rounded-lg px-3 py-1.5 text-left text-sm transition-colors duration-100 max-lg:min-h-11 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 ${item.danger ? "text-danger enabled:hover:bg-danger-soft" : "enabled:hover:bg-canvas"}`}>
         <span className="block">{item.label}</span>
-        {item.hint && <span className="block text-xs text-zinc-500">{item.hint}</span>}
+        {item.hint && <span className="block text-[13px] text-muted">{item.hint}</span>}
       </button>)}
     </div>
   </>;

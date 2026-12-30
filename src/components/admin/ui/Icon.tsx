@@ -8,6 +8,9 @@ const paths = {
   "chevron-right": <path d="m9 6 6 6-6 6" />,
   "arrow-up": <path d="M12 19V5M5 12l7-7 7 7" />,
   "arrow-down": <path d="M12 5v14M19 12l-7 7-7-7" />,
+  "arrow-left": <path d="M20 12H5M11 5.5 4.5 12l6.5 6.5" />,
+  "arrow-right": <path d="M4 12h15M13 5.5l6.5 6.5-6.5 6.5" />,
+  "arrow-up-right": <path d="M6 18 18 6M8 6h10v10" />,
   grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   search: <><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></>,
@@ -23,6 +26,7 @@ const paths = {
   home: <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />,
   key: <><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M14 9l2 2" /></>,
   layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1" /></>,
   history: <><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 8v4l3 2" /></>,
   flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
   file: <><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z" /><path d="M14 3v4h4M9 12h6M9 16h6" /></>,
@@ -38,5 +42,5 @@ export type IconName = keyof typeof paths;
 
 /** Icon một nét, màu theo chữ (currentColor). Mặc định 16px; đổi cỡ bằng `size` hoặc className. */
 export function Icon({ name, size = 16, ...rest }: { name: IconName; size?: number } & Omit<SVGProps<SVGSVGElement>, "name" | "children">) {
-  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>{paths[name]}</svg>;
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...rest}>{paths[name]}</svg>;
 }

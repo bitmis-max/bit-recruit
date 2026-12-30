@@ -1,23 +1,42 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { Icon } from "../admin/ui/Icon";
+import { Cube } from "../site/Cube";
 import { GoogleAuthButton } from "./GoogleAuthButton";
+import "./login.css";
 
 export function LoginGate({ onLogin, lastError }: { onLogin: (email: string, password: string) => Promise<void>; lastError: string | null }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Lỗi của cách đăng nhập nào hiện cạnh cách đó: chưa bấm nút email/mật khẩu thì là lỗi trả về từ Google.
+  const [usedPassword, setUsedPassword] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSubmitting(true);
+    event.preventDefault(); setSubmitting(true); setUsedPassword(true);
     try { await onLogin(email, password); } finally { setSubmitting(false); }
   }
-  return <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4"><form onSubmit={submit} className="w-full max-w-md space-y-5 rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm">
-    <div><p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">BIT · Quản trị CLB</p><h1 className="mt-2 text-2xl font-bold">Đăng nhập</h1><p className="mt-1 text-sm text-zinc-500">Bấm “Tiếp tục với Google” và chọn đúng Gmail đã đăng ký với CLB. Chưa vào được thì nhờ Ban chủ chốt kiểm tra email trong hồ sơ thành viên của bạn.</p></div>
-    <label className="block text-sm font-medium">Email<input required type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-    <label className="block text-sm font-medium">Mật khẩu<input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-    {lastError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{lastError}</p>}
-    <button disabled={submitting} className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 font-semibold text-white disabled:opacity-60">{submitting ? "Đang đăng nhập…" : "Đăng nhập"}</button>
-    <div className="relative py-1"><div className="absolute inset-0 flex items-center"><span className="w-full border-t border-zinc-200" /></div><div className="relative flex justify-center"><span className="bg-white px-3 text-xs font-medium text-zinc-500">hoặc</span></div></div>
-    <GoogleAuthButton />
-  </form></main>;
+  const error = lastError && <p role="alert" className="site-notice login-error">{lastError}</p>;
+
+  return <main data-chapter="blue" className="login">
+    <div className="login-art" aria-hidden="true">
+      <Cube top={{ src: "/hero/2.png", position: "50% 80%" }} left={{ src: "/hero/5.jpg", position: "50% 50%" }} right={{ src: "/hero/3.jpg", position: "50% 60%" }} sizes="(max-width: 900px) 210px, 460px" />
+    </div>
+    <div className="login-panel">
+      <h1 className="site-h2 site-rise"><span><span>Đăng nhập</span></span></h1>
+      <p className="font-semibold">BIT · Quản trị CLB</p>
+      <p>Bấm “Tiếp tục với Google” và chọn đúng Gmail đã đăng ký với CLB. Chưa vào được thì nhờ Ban chủ chốt kiểm tra email trong hồ sơ thành viên của bạn.</p>
+      {!usedPassword && error}
+      <GoogleAuthButton />
+      <details className="login-password">
+        <summary><span>hoặc</span><b>Email, Mật khẩu</b><Icon name="chevron-down" size={20} strokeWidth={2.4} /></summary>
+        <form onSubmit={submit}>
+          <div className="site-field"><label htmlFor="login-email">Email</label><input id="login-email" required type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} enterKeyHint="next" value={email} onChange={(e) => setEmail(e.target.value)} className="site-input" /></div>
+          <div className="site-field"><label htmlFor="login-password">Mật khẩu</label><input id="login-password" required type="password" autoComplete="current-password" enterKeyHint="go" value={password} onChange={(e) => setPassword(e.target.value)} className="site-input" /></div>
+          {usedPassword && error}
+          <button type="submit" disabled={submitting} className="site-btn site-btn-outline">{submitting ? "Đang đăng nhập…" : "Đăng nhập"}</button>
+        </form>
+      </details>
+    </div>
+  </main>;
 }
