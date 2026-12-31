@@ -25,6 +25,7 @@ const paths = {
   // Icon cho menu quản trị.
   home: <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" />,
   key: <><circle cx="8" cy="15" r="4" /><path d="m10.8 12.2 8.7-8.7M16 7l2.5 2.5M14 9l2 2" /></>,
+  phone: <path d="M5 4h4l1.8 4.6L8.4 10a12 12 0 0 0 5.6 5.6l1.4-2.4L20 15v4a1.5 1.5 0 0 1-1.6 1.5A15.5 15.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z" />,
   layers: <><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21v-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v1" /></>,
   history: <><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 8v4l3 2" /></>,

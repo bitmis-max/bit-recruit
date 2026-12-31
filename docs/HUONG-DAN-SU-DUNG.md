@@ -37,7 +37,7 @@ Các quyền có thể tick cho Ban chủ chốt:
 |---|---|
 | Quản lý sự kiện | Sự kiện |
 | Tuyển thành viên | Đợt tuyển, Đơn ứng tuyển, Phỏng vấn, Biểu mẫu, Import Excel, Kết nạp |
-| Quản lý thành viên | Thành viên, Tài khoản, Ban |
+| Quản lý thành viên | Thành viên, Tài khoản, Ban, Thông tin liên hệ |
 | Gửi mail | Gửi mail, chọn Gmail gửi nhắc việc |
 | Đối chiếu Facebook & khung avatar | Đối chiếu Facebook, Khung avatar, giao việc "tương tác bài viết"/"thay avatar" cho cả CLB |
 
@@ -106,6 +106,7 @@ Menu bên trái (tùy quyền mà thấy hay không):
 | Thành viên | Danh sách, thông tin, ban, vai trò, quyền; import từ Excel/Google Sheet ([mục 7.4](#74-import-thành-viên-từ-excelgoogle-sheet)) |
 | Tài khoản | Gắn/tạo tài khoản đăng nhập cho từng thành viên |
 | Ban | Các ban của CLB (tên, mô tả, ảnh) |
+| Thông tin liên hệ | Hotline, địa chỉ, email ở chân trang web |
 | Nhiệm kỳ | Chuyển giao Ban chủ nhiệm / Ban chủ chốt hằng năm |
 | **Truyền thông** | |
 | Gửi mail | Gửi mail hàng loạt qua Gmail của CLB |
@@ -186,6 +187,9 @@ Dùng khi CLB đang quản lý thành viên trên Google Sheet, hoặc đầu n�
 - Với người thuộc Ban chủ nhiệm/Ban chủ chốt, import không thêm ban (trừ khi Chủ nhiệm import); kết quả có dòng "Giữ nguyên ban của W người…".
 - Lỗi ở một dòng (thiếu họ tên, email sai, ban chưa có, trùng MSSV/email trong file…) → cả file không ghi gì, thông báo cho biết "Dòng N: …" (không kể dòng tiêu đề). Sửa file rồi import lại.
 - Xong thì cấp tài khoản đăng nhập hàng loạt: xem [mục 7.2](#72-cấp-tài-khoản-đăng-nhập).
+
+### 7.5. Thông tin liên hệ ở chân trang
+**Thông tin liên hệ**: sửa **Hotline**, **Người phụ trách hotline**, **Địa chỉ**, **Email** rồi bấm **Lưu**. Chân trang của mọi trang công khai đổi ngay; ai đang mở sẵn web thì tải lại trang mới thấy. Ô nào để trống thì chân trang không hiện dòng đó. Link Facebook, Instagram, TikTok chưa sửa được ở đây.
 
 ---
 

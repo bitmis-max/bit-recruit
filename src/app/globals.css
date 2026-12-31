@@ -204,14 +204,47 @@
   .site-menu-bottom { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; padding: 14px var(--gutter) max(14px, env(safe-area-inset-bottom)); }
 
   /* ---------- Chân trang ---------- */
-  .site-footer { --focus: var(--color-bit-yellow); display: grid; gap: clamp(48px, 7vw, 104px); margin-top: auto; background: var(--color-ink); padding: 40px var(--gutter) 28px; color: #fff; }
-  .site-footer-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 32px 28px; font-size: 16px; line-height: 1.55; }
-  .site-footer h2 { margin: 0 0 6px; font-size: 16px; font-weight: 700; }
+  .site-footer { --focus: var(--color-bit-yellow); --soft: #aebcd6; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(44px, 5.5vw, 88px); margin-top: auto; overflow: clip; background: var(--color-ink); padding: clamp(44px, 5vw, 80px) var(--gutter) 28px; color: #fff; }
+  .site-footer-top { display: grid; grid-template: "club pages social" auto "contact pages social" 1fr / minmax(0, 6fr) minmax(0, 3.4fr) minmax(0, 2.6fr); gap: clamp(32px, 4vw, 64px) clamp(28px, 4vw, 72px); }
+  .site-footer h2 { margin: 0 0 10px; color: var(--soft); font-size: 16px; font-weight: 600; }
   .site-footer ul { margin: 0; padding: 0; list-style: none; }
-  .site-footer-top a { display: inline-flex; min-height: 36px; align-items: center; text-decoration-line: underline; text-decoration-color: #6f7f9f; text-underline-offset: 4px; transition: color .2s; }
-  .site-footer-mail { display: block; text-decoration: none; transition: color .2s; }
-  .site-footer-mail b { display: block; font-family: var(--font-display); font-size: 11.7vw; font-weight: 800; letter-spacing: -.02em; line-height: 1; white-space: nowrap; }
-  @media (hover: hover) { .site-footer a:hover { color: var(--color-bit-yellow); } }
+  .site-footer p { margin: 0; overflow-wrap: anywhere; }
+  .site-footer a { text-decoration: none; }
+  .site-footer-club { display: flex; grid-area: club; align-items: center; gap: clamp(14px, 1.5vw, 24px); }
+  .site-footer-club .site-brand-logo { width: clamp(72px, 7vw, 108px); height: auto; aspect-ratio: 1; }
+  .site-footer-club p { color: var(--soft); }
+  .site-footer-club b { display: block; margin-bottom: 4px; color: #fff; font-family: var(--font-display); font-size: clamp(25px, 2.5vw, 42px); font-weight: 800; line-height: 1.08; text-wrap: balance; }
+  .site-footer-contact { grid-area: contact; align-self: end; }
+  .site-footer-contact p { max-width: 44ch; margin-top: 10px; }
+  .site-footer-phone { display: inline-flex; min-height: 44px; flex-wrap: wrap; align-items: baseline; gap: 0 .45em; transition: color .2s; }
+  .site-footer-phone b { font-family: var(--font-display); font-size: clamp(30px, 3.1vw, 52px); font-weight: 800; letter-spacing: .005em; line-height: 1.1; }
+  .site-footer-pages { display: grid; grid-area: pages; align-content: start; gap: clamp(0px, 1vw, 18px); }
+  .site-footer-pages a { display: inline-flex; min-height: 48px; align-items: center; gap: .5em; font-family: var(--font-display); font-size: clamp(20px, 2.3vw, 40px); font-weight: 700; line-height: 1.1; transition: color .2s, translate .3s var(--ease-out); }
+  .site-footer-pages a::before { content: ""; width: .5em; height: .56em; flex: none; background: var(--chapter); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); transition: scale .3s var(--ease-out); }
+  .site-footer-social { grid-area: social; justify-self: end; width: min(100%, 270px); }
+  /* Khối mạng xã hội: ba mặt có sẵn của .site-cube, thay ảnh bằng biểu tượng nằm nghiêng theo mặt. */
+  .site-footer .site-cube { width: 93%; margin: 18px auto 0; }
+  .site-footer .site-cube-face { animation: none; color: var(--color-ink); }
+  .site-footer .site-cube-face svg { position: absolute; inset: 0; width: 72%; height: auto; margin: auto; transform: var(--tilt); }
+  .site-footer .site-cube-top svg { width: 34%; }
+  .site-footer .site-cube-top { --lift: translateY(-9%); --tilt: matrix(.866, .5, -.866, .5, 0, 0); }
+  .site-footer .site-cube-left { --lift: translate(-9%, 4%); }
+  .site-footer .site-cube-right { --lift: translate(9%, 4%); }
+  .site-footer .site-cube-face:focus-visible > span { background: #fff; }
+  .site-footer .site-cube-face:is(:focus-visible, :active) { transform: var(--lift); }
+  @media (prefers-reduced-motion: no-preference) {
+    /* Cuộn tới chân trang thì ba mặt ghép lại thành khối. */
+    @supports (animation-timeline: view()) { .site-footer .site-cube-face { animation: site-cube-in linear backwards; animation-timeline: view(); animation-range: entry 0% entry 90%; } }
+  }
+  .site-footer-mail { display: block; color: var(--soft); transition: color .2s; }
+  /* --n là số ký tự: email vừa một hàng ngang; quá dài thì xuống dòng chứ không nhỏ hơn 26px. */
+  .site-footer-mail b { display: block; color: #fff; font-family: var(--font-display); font-size: max(26px, calc(210.6vw / var(--n))); font-weight: 800; letter-spacing: -.02em; line-height: 1; overflow-wrap: anywhere; transition: color .2s; }
+  @media (hover: hover) {
+    .site-footer-phone:hover, .site-footer-mail:hover b { color: var(--color-bit-yellow); }
+    .site-footer-pages a:hover { color: var(--chapter); translate: 6px 0; }
+    .site-footer-pages a:hover::before { scale: 1.35; }
+    .site-footer .site-cube a.site-cube-face:hover { transform: var(--lift); }
+  }
 
   /* ---------- Khối BIT: ba mặt, mỗi mặt một ảnh ---------- */
   .site-cube { position: relative; width: 100%; aspect-ratio: .866; }
@@ -262,10 +295,8 @@
   @media (max-width: 900px) {
     .site-nav-links, .site-nav .site-login, .site-account { display: none; }
     .site-nav .site-menu-button { display: inline-flex; }
-    .site-footer-top { grid-template-columns: 1fr 1fr; }
-  }
-  @media (max-width: 560px) {
-    .site-footer-top { grid-template-columns: minmax(0, 1fr); }
+    .site-footer-top { grid-template: "club club" auto "contact contact" auto "pages social" auto / minmax(0, 1.2fr) minmax(0, 1fr); column-gap: 20px; }
+    .site-footer-social { width: min(100%, 210px); }
   }
 }
 
@@ -308,7 +339,9 @@
 ::view-transition-old(site-nav) { display: none; }
 ::view-transition-new(site-nav) { animation: none; }
 ::view-transition-old(.page-hold) { animation: none; }
-::view-transition-new(.page-sweep) { animation: page-sweep .5s var(--ease-in-out); }
+/* Không dùng --ease-in-out: nó khởi động chậm, gần 0,2 giây đầu chưa thấy gì nên bấm có cảm giác bị trễ. */
+/* Nền trắng: ảnh chụp trang mới trong suốt ở chỗ không tô nền, thiếu dòng này thì chữ hai trang chồng lên nhau. */
+::view-transition-new(.page-sweep) { background: #fff; animation: page-sweep .45s cubic-bezier(.3, .3, .2, 1); }
 @keyframes page-sweep {
   from { clip-path: polygon(0 calc(100vh + 58vw), 100% 100vh, 100% calc(100vh + 58vw), 0 calc(100vh + 58vw)); }
   to { clip-path: polygon(0 0, 100% -58vw, 100% calc(100vh + 58vw), 0 calc(100vh + 58vw)); }
