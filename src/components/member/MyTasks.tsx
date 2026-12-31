@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSupabaseClient } from "../../lib/supabase/client";
 import { friendlyError } from "../../lib/ui/friendly-error";
@@ -120,10 +121,10 @@ export function MyTasks({ memberId, clubName, first }: { memberId: string; clubN
     {!supabase ? <p role="alert" className="site-notice site-notice-warm">Hệ thống chưa được cấu hình Supabase.</p>
       : !loaded ? <div role="status" className="me-empty me-wait"><CubeMark /><p>Đang tải việc…</p></div>
       : loaded.error ? <p role="alert" className="site-notice">{loaded.error}</p>
-      : !loaded.items.length ? <div className="me-empty"><CubeMark /><p>Chưa có việc nào.</p></div>
+      : !loaded.items.length ? <div className="me-empty"><Image src="/logo.png" alt="" width={260} height={260} className="site-logo" /><p>Chưa có việc nào.</p></div>
       : <>
         <div className="site-tabs" role="group" aria-labelledby={titleId}>{groupLabels.filter(([key]) => key === "pending" || groups[key].length).map(([key, label]) => <button key={key} type="button" aria-pressed={key === current} onClick={() => setTab(key)}>{label} ({groups[key].length})</button>)}</div>
-        {groups[current].length ? <ul>{groups[current].map(renderItem)}</ul> : <div className="me-empty"><CubeMark filled={3} /><p>Bạn không còn việc nào đang chờ.</p></div>}
+        {groups[current].length ? <ul>{groups[current].map(renderItem)}</ul> : <div className="me-empty"><Image src="/logo.png" alt="" width={260} height={260} className="site-logo" /><p>Bạn không còn việc nào đang chờ.</p></div>}
       </>}
     {error ? <Toast tone="error" onClose={() => setError("")}>{error}</Toast>
       : notice && <Toast onClose={() => setNotice(null)} action={<ToastButton disabled={!!busyId} onClick={notice.undo}>Hoàn tác</ToastButton>}>{notice.text}</Toast>}

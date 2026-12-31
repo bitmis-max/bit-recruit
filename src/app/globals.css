@@ -240,12 +240,15 @@
     @media (hover: hover) { .site-cube-face b { animation: site-cube-open .5s var(--ease-in-out) 1.15s backwards; } }
   }
 
-  /* Khối ba mặt nhỏ: tô dần theo số bước đã xong (đơn ứng tuyển), hoặc đủ ba màu logo (trạng thái trống, trên nền trắng). */
+  /* Khối ba mặt nhỏ: tô dần theo số bước đã xong (đơn ứng tuyển), hoặc đủ ba màu logo (chờ tải ở trang cá nhân). Chỗ đứng yên trên nền trắng thì dùng logo thật (.site-logo). */
   .site-mark { display: block; height: auto; overflow: visible; }
   .site-mark path { fill: var(--mark, var(--color-bit-red)); transition: fill .5s; }
   .site-mark path:nth-child(2) { fill: var(--mark, var(--color-bit-blue)); }
   .site-mark path:nth-child(3) { fill: var(--mark, var(--color-bit-yellow)); }
   .site-mark path[data-on] { fill: var(--mark-on, var(--color-ink)); }
+
+  /* Logo thật ở trạng thái trống. File ảnh chừa 10,8% lề trái nên kéo sang trái cho thẳng hàng với chữ. */
+  .site-logo { width: clamp(120px, 16vw, 230px); height: auto; translate: -10.8% 0; }
 
   /* Chờ tải trang công khai */
   .site-loading { display: grid; min-height: calc(100svh - var(--nav-h)); place-items: center; background: var(--chapter, #fff); }

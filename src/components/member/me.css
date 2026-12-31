@@ -36,7 +36,8 @@
   @media (hover: hover) { button.me-check:not([data-checked], :disabled):hover path:first-child { fill: #e1f1fe; stroke: var(--color-primary); } }
 
   .me-empty { display: grid; justify-items: start; gap: 16px; background: #fff; padding: 36px clamp(20px, 3vw, 40px); }
-  .me-empty .site-mark { --mark-on: var(--color-success); width: 72px; }
+  .me-empty .site-mark { width: 72px; }
+  .me-empty .site-logo { width: 104px; }
   .me-empty p { max-width: 62ch; }
   @media (prefers-reduced-motion: no-preference) {
     .me-wait path { animation: site-load 1.2s var(--ease-in-out) infinite; }

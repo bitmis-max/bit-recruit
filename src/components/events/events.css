@@ -22,7 +22,6 @@
   }
 
   .events-empty { display: grid; min-height: 50svh; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 28px clamp(28px, 4vw, 64px); padding: clamp(48px, 7vw, 110px) var(--gutter); }
-  .events-empty svg { width: clamp(96px, 14vw, 190px); }
 
   @media (max-width: 900px) {
     .events-list, .events-empty { grid-template-columns: minmax(0, 1fr); align-content: start; }

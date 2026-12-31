@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -136,6 +137,6 @@ export function MemberProfile() {
     {!supabase ? <p role="alert" className="site-notice site-notice-warm">Hệ thống chưa được cấu hình Supabase.</p>
       : loading ? <div role="status" className="me-empty me-wait"><CubeMark /><p>Đang tải hồ sơ…</p></div>
       : error ? <p role="alert" className="site-notice">{error}</p>
-      : <div className="me-empty"><CubeMark /><h2 className="site-h3">Tài khoản chưa gắn với thành viên nào</h2><p>Tài khoản của bạn đã đăng nhập nhưng chưa có hồ sơ thành viên đang hoạt động trong CLB. Vui lòng liên hệ Ban chủ chốt của CLB để được thêm vào danh sách thành viên.</p><SiteLink href="/" className="site-link gap-2"><Icon name="arrow-left" size={20} strokeWidth={2.2} />Về trang chủ</SiteLink></div>}
+      : <div className="me-empty"><Image src="/logo.png" alt="" width={260} height={260} className="site-logo" /><h2 className="site-h3">Tài khoản chưa gắn với thành viên nào</h2><p>Tài khoản của bạn đã đăng nhập nhưng chưa có hồ sơ thành viên đang hoạt động trong CLB. Vui lòng liên hệ Ban chủ chốt của CLB để được thêm vào danh sách thành viên.</p><SiteLink href="/" className="site-link gap-2"><Icon name="arrow-left" size={20} strokeWidth={2.2} />Về trang chủ</SiteLink></div>}
   </div></main>;
 }

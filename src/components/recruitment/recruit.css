@@ -36,7 +36,6 @@
   }
 
   .recruit-empty { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 28px clamp(28px, 4vw, 64px); }
-  .recruit-empty .site-mark { width: clamp(96px, 14vw, 190px); }
   .recruit-empty .site-btn { margin-top: 24px; }
 
   @media (max-width: 900px) {
