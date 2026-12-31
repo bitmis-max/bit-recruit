@@ -131,6 +131,7 @@ create table clubs (
   description text,
   created_at timestamptz not null default now()
   -- + mail_sender_user_id uuid (migration 20261111000000, xem mục 6.4)
+  -- + contact_phone, contact_name, contact_address, contact_email text (migration 20261231100000, xem mục 6.12)
 );
 
 ```
@@ -754,7 +755,7 @@ Hàm nghiệp vụ (đều `security definer`, `set search_path = public`, thu h
 - `set_my_task_done(p_task_id, p_done boolean) returns void`: người gọi phải là người nhận đang hoạt động (`is_active`) và task phải `open`. `true` thành `done`, `false` thành `pending`; dòng `missed` không đổi được ("Việc này đã bị đánh dấu chưa hoàn thành, hãy liên hệ Ban chủ chốt.").
 - `club_contribution(p_club_id, p_from, p_to) returns table (member_id, full_name, team_id, role, is_active, assigned, done_on_time, done_late, missed, pending)`: chỉ admin. Tính trên task có `due_at` trong `[p_from, p_to)`, trả mọi thành viên của CLB kể cả khi 0 việc. Dòng `pending` của task `closed` không tính ở cột nào (kể cả `assigned`); dòng `done`/`missed` của task `closed` vẫn tính. `done_on_time` = `done` và `completed_at <= due_at`; `done_late` = `done` còn lại; `missed` = `missed` hoặc (`pending`, task `open` và `due_at < now()`); `pending` = `pending` và chưa tới hạn; `assigned` = tổng bốn số.
 
-Quyền trên `clubs`: `anon` đọc được `clubs` (policy "public read club overview") nên cột `mail_sender_user_id` (uuid tài khoản) không được lộ. Migration thu hồi mọi quyền của `public`, `anon`, `authenticated` trên `clubs` rồi chỉ cấp `select (id, name, description, created_at)` cho `anon`/`authenticated`. Hệ quả: `select("*")` trên `clubs` từ client sẽ báo thiếu quyền, phải liệt kê cột. Chỉ `service_role` đọc/ghi `mail_sender_user_id`.
+Quyền trên `clubs`: `anon` đọc được `clubs` (policy "public read club overview") nên cột `mail_sender_user_id` (uuid tài khoản) không được lộ. Migration thu hồi mọi quyền của `public`, `anon`, `authenticated` trên `clubs` rồi chỉ cấp `select (id, name, description, created_at)` cho `anon`/`authenticated` (thêm 4 cột `contact_*` ở mục 6.12). Hệ quả: `select("*")` trên `clubs` từ client sẽ báo thiếu quyền, phải liệt kê cột. Chỉ `service_role` đọc/ghi `mail_sender_user_id`.
 
 Luồng giao việc, nhắc hạn, đóng góp:
 
@@ -938,6 +939,12 @@ create index application_submit_log_ip_idx on application_submit_log (ip_hash, c
 | `get_application_by_token` | không | không | không (chỉ `service_role`) |
 
 Trang nộp đơn đọc ca bằng `service_role` phía server nên không phụ thuộc các policy này. Màn hình mới cho `member` xem ca (ví dụ ca mình hỗ trợ) phải đi qua API hoặc RPC trả đúng cột cần, không mở lại policy đọc.
+
+### 6.12. Thông tin liên hệ ở chân trang (migration `20261231100000_club_contact.sql`)
+
+`clubs` thêm `contact_phone`, `contact_name`, `contact_address`, `contact_email` (đều cho phép null; null thì chân trang ẩn dòng đó). Check constraint giới hạn dạng số điện thoại (8–20 ký tự), dạng email và độ dài (tên 60, địa chỉ 200, email 120).
+
+`anon`/`authenticated` chỉ được đọc 4 cột này. Ghi đi qua `PUT /api/admin/contact` bằng `service_role` sau khi kiểm tra quyền `members`. Trang công khai lấy CLB có `created_at` nhỏ nhất, nên migration chỉ điền sẵn thông tin cho CLB đó.
 
 ## Phụ lục: policy đọc CLB cho quản trị
 

@@ -50,6 +50,7 @@ Cột **Tình trạng**: *Đạt* là đã chạy thử hoặc có test tự đ�
 | FR-41 | Gửi mail hàng loạt có biến, đính kèm | BR-41 | L06 đã sửa ở nhánh `feat/admin-redesign`; L09 mới có lưu ý trong hướng dẫn; gửi thật chưa thử |
 | FR-42 | Đối chiếu tương tác Facebook | BR-42 | Logic có test; Facebook thật chưa thử |
 | FR-43 | Tạo và dùng khung avatar | BR-40 | Đọc code |
+| FR-44 | Sửa thông tin liên hệ ở chân trang (hotline, người phụ trách, địa chỉ, email) | – | Đạt (đã sửa thử trên máy, chân trang đổi ngay) |
 
 ## 2. Quy tắc nghiệp vụ
 
