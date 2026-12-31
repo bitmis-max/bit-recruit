@@ -1,10 +1,10 @@
 # Handoff
 
-Cập nhật: 2026-12-31. Đợt 0–9 + PR #10 đã lên production. Đợt 10 (giao diện mới, nhánh `feat/ui-redesign`): người dùng đã duyệt, đang đưa vào `main` qua PR. Xem mục cuối.
+Cập nhật: 2026-12-31. Đợt 0–10 đã lên production (PR #11, giao diện mới, merge 2026-12-31). Xem mục cuối.
 
 ## Trạng thái
 - **Web:** https://bit-bav.vercel.app (Vercel project `bit-bav`, tài khoản `bitmis-3939`, Auto-assign tên miền production đã bật).
-- **Git:** `main` = `924c3b3` (merge PR #9: Đợt 9). CI chạy ở PR và khi `main` đổi, đang xanh. Từ 2026-12-30 `main` có branch protection: bắt buộc `web` + `database` xanh, áp dụng cho cả chủ repo; mọi thay đổi vào `main` phải qua PR. Các PR đã merge: #1 Đợt 0–3 + import ứng viên, #2 Đợt 4 phân quyền, #4 vá bảo mật + Đợt 6 nhiều ban (gộp một PR), #3 Đợt 5 import thành viên + hướng dẫn. Không còn nhánh đang làm.
+- **Git:** `main` = `e1f18c0` (merge PR #11: Đợt 10). CI chạy ở PR và khi `main` đổi, đang xanh. Từ 2026-12-30 `main` có branch protection: bắt buộc `web` + `database` xanh, áp dụng cho cả chủ repo; mọi thay đổi vào `main` phải qua PR. Các PR đã merge: #1 Đợt 0–3 + import ứng viên, #2 Đợt 4 phân quyền, #4 vá bảo mật + Đợt 6 nhiều ban (gộp một PR), #3 Đợt 5 import thành viên + hướng dẫn. Không còn nhánh đang làm.
 - **DB thật** (`rftgnkgnyvtehnsjwuhp`): đã nâng cấp từ schema legacy, giữ dữ liệu (55 đơn, 2365 câu trả lời…). Migration local = remote: `20261023000000` (baseline, đánh dấu bằng `migration repair`) → `20261110` vai trò/nhiệm kỳ → `20261111` giao việc → `20261112` Facebook/khung avatar → `20261113` thu quyền anon → `20261114` import ứng viên → `20261115` phân quyền → `20261116` import thành viên. → `20261117` vá bảo mật → `20261118` nhiều ban (người dùng đã `db push` 2026-11-11; lead kiểm chứng chỉ đọc: bảng `club_member_teams` có RLS + 1 policy, `set_member_teams` chỉ service_role, anon không ghi được bảng nào, 2 bucket mẫu đã khóa).
 - **Dữ liệu quản trị hiện có:** 1 Chủ nhiệm (tài khoản BIT, owner `is_head`), 2 thành viên. Chưa ai khác có tài khoản / quyền.
 - **Test (local):** `npm test` 111/111, `npx supabase test db` 1041/1041 (9 file). tsc sạch, build sạch.
@@ -25,7 +25,7 @@ Cập nhật: 2026-12-31. Đợt 0–9 + PR #10 đã lên production. Đợt 10 
    - Thành viên đăng nhập Google vào tài khoản tạo sẵn (Supabase có tự gắn identity Google không).
    - Chọn Gmail gửi nhắc (Giao việc) → "Gửi nhắc ngay" → mail có đến không (logic chống gửi trùng chưa chạy thật).
    - Bookmarklet trên bài Facebook thật (DOM thật, CSP, CORS ảnh fbcdn).
-3. **Cấu hình nên kiểm:** Supabase Auth → URL Configuration: Site URL `https://bit-bav.vercel.app`, Redirect `https://bit-bav.vercel.app/auth/callback`; tắt "Allow new users to sign up". Bật 2FA cho GitHub `bitmis-max` và Vercel BIT.
+3. **Cấu hình nên kiểm:** Supabase Auth → URL Configuration: Site URL nên là `https://bit-bav.vercel.app` (2026-12-31 vẫn đang là `https://bit-bav-bitmis-3939.vercel.app`, địa chỉ này bị Vercel khóa với người ngoài; chỉ dùng khi link quay về không nằm trong Redirect URLs), Redirect `https://bit-bav.vercel.app/auth/callback`; tắt "Allow new users to sign up". Bật 2FA cho GitHub `bitmis-max` và Vercel BIT.
 
 ## Quy trình làm việc đã chốt
 - Code mới: nhánh riêng → push bằng tài khoản `buiducthinh250506-cell` → PR → **tài khoản BIT (`bitmis-max`) bấm Merge** (Vercel Hobby chỉ build commit của chủ project; preview các commit khác bị "Blocked" — bình thường).
@@ -133,7 +133,7 @@ Cập nhật: 2026-12-31. Đợt 0–9 + PR #10 đã lên production. Đợt 10 
 - 55 đơn đều còn "Mới nộp", đợt 1 quá hạn 07/11 vẫn "Đang mở"; chưa có nhiệm kỳ nào; chưa có việc nào nên mail nhắc chưa chạy thật (Gmail gửi nhắc đã chọn).
 - Kỹ thuật để sau: 14 lỗi lint cũ rồi bật chặn trong CI; `nodemailer` major; test cho API route; quy định giữ dữ liệu ứng viên.
 
-## Đợt 10: làm lại giao diện toàn web (2026-12-30 → 31) — người dùng ĐÃ DUYỆT, nhánh `feat/ui-redesign` (từ `3d7eede`), đưa vào `main` qua PR
+## Đợt 10: làm lại giao diện toàn web (2026-12-30 → 31) — ĐÃ LÊN PRODUCTION qua PR #11
 - **Người dùng chốt:** giữ UI/UX của bản vẽ, **chữ dùng nguyên văn web đang chạy** (chê chữ bản vẽ "quá AI"). Cho phép dùng subagent Opus 5.6 mức high trong phiên này. Bản vẽ: https://claude.ai/artifact/Gi9yTJmmKdLGz8VfcP3Cs9 (riêng tư).
 - **Cách giao (người dùng chốt 2026-12-30):** làm xong thì gửi 2 link để mọi người so: link cũ `https://bit-bav.vercel.app` và link mới là bản xem thử trên Vercel. Mọi người thấy ổn thì **mới** merge vào `main`. Cần: người dùng đăng nhập lại Vercel CLI trên máy (`npx vercel login`, tài khoản `bitmis-3939`, phiên cũ đã mất); gói Hobby chặn người ngoài xem bản xem thử và chỉ cho 1 link chia sẻ mỗi tài khoản.
 - **Hợp đồng và phạm vi từng agent:** `docs/CONTRACT.md` (Đợt 10). Quy tắc giao diện quản trị: `docs/ADMIN-UI.md`. Hợp đồng Đợt 9 chuyển sang `docs/CONTRACT-9.md`.
@@ -146,5 +146,5 @@ Cập nhật: 2026-12-31. Đợt 0–9 + PR #10 đã lên production. Đợt 10 
 - **Để ngỏ, nhỏ:** bấm menu trong nửa giây hiệu ứng chuyển trang thì cú bấm bị bỏ qua; trang "Không tìm thấy trang" trả mã 200 thay vì 404; đăng xuất ở `/me` để lại một dòng 404 trong console.
 - **Lead sửa thêm:** trang báo link sai `src/app/not-found.tsx` (trước đó là trang tiếng Anh của Next), icon trang `icon.png` 4 KB thay `icon.svg` 218 KB, thông báo nổi không che thanh chọn, hạn việc ở `/me` bỏ phần giây.
 - **Sửa kèm theo rà soát 2026-12-30 (làm trong đợt này, tách commit):** giới hạn ảnh mail và ảnh sự kiện cao hơn mức 4,5 MB của Vercel; gửi mail hàng loạt không cảnh báo khi đóng tab và thử lại cả lỗi 401/403/413; nhánh mời tài khoản có thể xóa nhầm tài khoản có sẵn; nhắc việc gửi trùng; sự kiện mất thứ tự đang kéo; truy vấn ca phỏng vấn quá dài; lỗi đăng nhập tiếng Anh; một migration siết quyền đọc phần phỏng vấn.
-- **Trình tự lên production:** (1) ĐÃ XONG 2026-12-31, lead kiểm chỉ đọc: `npx supabase db push --remote` (bản CLI hiện tại mặc định trỏ DB trên máy, THIẾU `--remote` là không tới DB thật); (2) đẩy nhánh, mở PR, chờ CI xanh; (3) tài khoản BIT bấm Merge; (4) Vercel tự đưa lên. Sau đó dọn: xóa địa chỉ `bit-bav-moi.vercel.app` và dòng `https://bit-bav-moi.vercel.app/**` trong Supabase.
+- **Trình tự lên production:** (1) ĐÃ XONG 2026-12-31, lead kiểm chỉ đọc: `npx supabase db push --remote` (bản CLI hiện tại mặc định trỏ DB trên máy, THIẾU `--remote` là không tới DB thật); (2) đẩy nhánh, mở PR, chờ CI xanh; (3) tài khoản BIT bấm Merge; (4) Vercel tự đưa lên. Cả 4 bước ĐÃ XONG 2026-12-31: CI trên `main` xanh, 6 trang công khai trả 200 ở 1440px và 375px, không lỗi console, đăng nhập Google và kết nối Gmail quay về đúng `bit-bav.vercel.app`. **Còn phải dọn:** xóa địa chỉ `bit-bav-moi.vercel.app` và dòng `https://bit-bav-moi.vercel.app/**` trong Supabase.
 - **Chờ người dùng quyết / tự làm:** bài tuyển đợt 1 ghi email sai đuôi (`.edu.com`, đúng là `.edu.vn`); đơn còn câu tên "Câu hỏi mới"; đợt nháp "test"; import `ban-to-chuc-import.xlsx`; chuyển trạng thái 55 đơn và đóng đợt 1; tạo nhiệm kỳ; thời gian giữ dữ liệu ứng viên.
