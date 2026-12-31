@@ -308,7 +308,9 @@
 ::view-transition-old(site-nav) { display: none; }
 ::view-transition-new(site-nav) { animation: none; }
 ::view-transition-old(.page-hold) { animation: none; }
-::view-transition-new(.page-sweep) { animation: page-sweep .5s var(--ease-in-out); }
+/* Không dùng --ease-in-out: nó khởi động chậm, gần 0,2 giây đầu chưa thấy gì nên bấm có cảm giác bị trễ. */
+/* Nền trắng: ảnh chụp trang mới trong suốt ở chỗ không tô nền, thiếu dòng này thì chữ hai trang chồng lên nhau. */
+::view-transition-new(.page-sweep) { background: #fff; animation: page-sweep .45s cubic-bezier(.3, .3, .2, 1); }
 @keyframes page-sweep {
   from { clip-path: polygon(0 calc(100vh + 58vw), 100% 100vh, 100% calc(100vh + 58vw), 0 calc(100vh + 58vw)); }
   to { clip-path: polygon(0 0, 100% -58vw, 100% calc(100vh + 58vw), 0 calc(100vh + 58vw)); }

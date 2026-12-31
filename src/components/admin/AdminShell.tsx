@@ -152,10 +152,11 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
     {/* Phần menu tự cuộn; tên và nút Đăng xuất luôn ở đáy. */}
     <aside ref={sidebar} id="admin-sidebar" tabIndex={-1} className={`flex flex-col bg-canvas outline-none lg:sticky lg:top-0 lg:h-dvh max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:w-[min(300px,86vw)] ${menuOpen ? "max-lg:[transition:translate_.3s_var(--ease-drawer)]" : "max-lg:invisible max-lg:-translate-x-full max-lg:[transition:translate_.3s_var(--ease-drawer),visibility_0s_.3s]"}`}>
       <div className="px-2.5 pt-3.5">
-        <Link href="/" className="flex items-center gap-2.5 rounded-lg px-2 pb-3.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- tải lại hẳn: thanh menu ngoài đã tải sẵn nội dung (prefetch), đi bằng Link thì vừa sửa sự kiện hay ban xong vẫn thấy bản cũ */}
+        <a href="/" className="flex items-center gap-2.5 rounded-lg px-2 pb-3.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
           <Image src="/logo.png" alt="" width={40} height={40} className="size-10 shrink-0 object-contain" />
           <span><b className="block font-display text-[21px] font-extrabold leading-[1.05]">BIT</b><span className="block text-[13px] text-muted">Quản trị</span></span>
-        </Link>
+        </a>
         {clubs.length > 1 && <select aria-label="Chọn CLB" value={selectedClubId} onChange={(e) => void selectClub(e.target.value)} className={`${inputClass} mb-1.5`}>{clubs.map((club) => <option key={club.id} value={club.id}>{club.name}</option>)}</select>}
         <button type="button" onClick={() => { setMenuOpen(false); setSearching(true); }} className="flex min-h-[38px] w-full items-center gap-2.5 rounded-lg border border-line bg-white px-2.5 text-muted transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary max-lg:min-h-11"><Icon name="search" size={17} />Tìm nhanh<kbd aria-hidden="true" className="ml-auto font-sans text-xs max-lg:hidden">Ctrl K</kbd></button>
       </div>

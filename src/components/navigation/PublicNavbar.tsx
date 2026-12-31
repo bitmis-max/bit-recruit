@@ -15,6 +15,7 @@ type ClubOption = { id: string; name: string };
 
 const isRecruitPath = (path: string) => path.startsWith("/positions") || path.startsWith("/clubs/");
 
+// Các link này dùng `prefetch`: tải sẵn cả nội dung trang nên bấm là thấy ngay, không phải qua màn chờ (loading.tsx).
 const NAV_LINKS = [
   { href: "/", label: "Trang chủ", isActive: (path: string) => path === "/" },
   { href: "/clubs", label: "Giới thiệu", chapter: "blue", isActive: (path: string) => path === "/clubs" },
@@ -101,7 +102,7 @@ export function PublicNavbar() {
     <header className="site-nav" data-chapter={chapterOf(pathname)}>
       <SiteLink href="/" className="site-brand" aria-label="BIT — Trang chủ"><Brand /></SiteLink>
       <nav className="site-nav-links" aria-label="Điều hướng chính">
-        {NAV_LINKS.map(({ href, label, isActive }) => <SiteLink key={href} href={href} aria-current={isActive(pathname) ? "page" : undefined}>{label}</SiteLink>)}
+        {NAV_LINKS.map(({ href, label, isActive }) => <SiteLink key={href} href={href} prefetch aria-current={isActive(pathname) ? "page" : undefined}>{label}</SiteLink>)}
       </nav>
       {user ? <>
         <button type="button" className="site-account" popoverTarget="account-menu">
@@ -121,7 +122,7 @@ export function PublicNavbar() {
           <SiteLink href="/" className="site-brand" aria-label="BIT — Trang chủ" onClick={closeMenus}><Brand /></SiteLink>
           <button type="button" className="site-square bg-ink! text-white!" aria-label="Đóng menu" onClick={closeMenus}><Icon name="close" size={24} strokeWidth={2.6} /></button>
         </div>
-        {NAV_LINKS.filter((link) => link.chapter).map(({ href, label, chapter }, index) => <SiteLink key={href} href={href} data-chapter={chapter} className="site-menu-block" style={{ "--i": index + 1 } as CSSProperties} onClick={closeMenus}>{label}</SiteLink>)}
+        {NAV_LINKS.filter((link) => link.chapter).map(({ href, label, chapter }, index) => <SiteLink key={href} href={href} prefetch data-chapter={chapter} className="site-menu-block" style={{ "--i": index + 1 } as CSSProperties} onClick={closeMenus}>{label}</SiteLink>)}
         <div className="site-menu-bottom" style={{ "--i": 4 } as CSSProperties}>
           {user
             ? <>
