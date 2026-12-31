@@ -1,10 +1,10 @@
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
 import { Icon } from "../admin/ui/Icon";
 import { DeadlineClock } from "../home/Countdown";
 import { pickOpenCampaign } from "../home/openCampaign";
-import { CubeMark } from "../site/CubeMark";
 import { SiteLink } from "../site/SiteLink";
 import "./recruit.css";
 
@@ -89,7 +89,7 @@ export async function ClubRecruitmentPage({ clubId }: { clubId: string }) {
   if (grouped.size === 0) {
     return (
       <section className="site-section recruit-empty">
-        <CubeMark />
+        <Image src="/logo.png" alt="" width={260} height={260} className="site-logo" />
         <div>
           <p className="site-h2">CLB hiện chưa có ban nào mở tuyển.</p>
           <a className="site-btn" href="https://www.facebook.com/BIT.BAV" target="_blank" rel="noopener noreferrer">Theo dõi BIT trên Facebook<span className="sr-only"> (mở tab mới)</span></a>

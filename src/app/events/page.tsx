@@ -1,9 +1,9 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import { createSupabaseServerClient } from "../../lib/supabase/server";
 import { RegisterStrip } from "../../components/home/RegisterStrip";
 import { pickOpenCampaign, type OpenCampaignState } from "../../components/home/openCampaign";
 import { EventsList, type ClubEvent } from "../../components/events/EventsList";
-import { CubeMark } from "../../components/site/CubeMark";
 import { PageTransition } from "../../components/site/PageTransition";
 import "../../components/events/events.css";
 
@@ -44,7 +44,7 @@ async function EventsLoadedSections() {
     <>
       {events.length ? <EventsList events={events} /> : (
         <section className="events-empty" aria-label="Danh sách sự kiện">
-          <CubeMark />
+          <Image src="/logo.png" alt="" width={260} height={260} className="site-logo" />
           <p className="site-h2" role={loadError ? "alert" : undefined}>
             {loadError ? "Chưa tải được sự kiện." : "Chưa có sự kiện nào được đăng."}
           </p>
