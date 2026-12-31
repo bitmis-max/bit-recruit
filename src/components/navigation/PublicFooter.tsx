@@ -30,28 +30,26 @@ export function PublicFooter({ contact }: { contact: ClubContact | null }) {
 
   return (
     <footer className="site-footer">
-      <div className="site-footer-top">
-        <div className="site-footer-club">
-          <span className="site-brand-logo"><Image src="/logo.png" alt="" width={260} height={260} /></span>
-          <p><b>CLB Tin học Ngân hàng BIT&nbsp;-&nbsp;BAV</b>Học viện Ngân hàng</p>
-        </div>
-        {(phone || address) && <section className="site-footer-contact" aria-labelledby="footer-contact-title">
-          <h2 id="footer-contact-title">Contact:</h2>
-          {phone && <a className="site-footer-phone" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>Hotline: <b>{phone}</b>{name && <> ({name})</>}</a>}
-          {address && <p>Địa chỉ: {address}</p>}
-        </section>}
-        <ul className="site-footer-pages">
-          {pages.map(({ href, label, chapter }) => <li key={href} data-chapter={chapter}><SiteLink href={href}>{label}</SiteLink></li>)}
-        </ul>
-        <section className="site-footer-social" aria-labelledby="footer-social-title">
-          <h2 id="footer-social-title">Follow us:</h2>
-          <ul className="site-cube">
-            {socialLinks.map(({ name: social, url, side, icon }) => <li key={social}>
-              <a href={url} target="_blank" rel="noreferrer" title={social} aria-label={`${social} (mở tab mới)`} className={`site-cube-face site-cube-${side}`}><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{icon}</svg></span></a>
-            </li>)}
-          </ul>
-        </section>
+      <div className="site-footer-club">
+        <span className="site-brand-logo"><Image src="/logo.png" alt="" width={260} height={260} /></span>
+        <p><b>CLB Tin học Ngân hàng BIT&nbsp;-&nbsp;BAV</b>Học viện Ngân hàng</p>
       </div>
+      {(phone || address) && <section className="site-footer-contact" aria-labelledby="footer-contact-title">
+        <h2 id="footer-contact-title">Contact:</h2>
+        {phone && <a className="site-footer-phone" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>Hotline: <b>{phone}</b>{name && <> ({name})</>}</a>}
+        {address && <p>Địa chỉ: {address}</p>}
+      </section>}
+      <ul className="site-footer-pages">
+        {pages.map(({ href, label, chapter }) => <li key={href} data-chapter={chapter}><SiteLink href={href}>{label}</SiteLink></li>)}
+      </ul>
+      <section className="site-footer-social" aria-labelledby="footer-social-title">
+        <h2 id="footer-social-title">Follow us:</h2>
+        <ul className="site-cube">
+          {socialLinks.map(({ name: social, url, side, icon }) => <li key={social}>
+            <a href={url} target="_blank" rel="noreferrer" title={social} aria-label={`${social} (mở tab mới)`} className={`site-cube-face site-cube-${side}`}><span><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{icon}</svg></span></a>
+          </li>)}
+        </ul>
+      </section>
       {email && <a className="site-footer-mail" href={`mailto:${email}`}>Gmail: <b style={{ "--n": email.length > 18 ? email.length * 1.1 : 18 } as CSSProperties}>{email}</b></a>}
     </footer>
   );
