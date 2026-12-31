@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro, Phudu } from "next/font/google";
 import "./globals.css";
 import { PublicNavbar } from "../components/navigation/PublicNavbar";
 import { PublicFooter } from "../components/navigation/PublicFooter";
+import { getClubContact } from "../lib/club-contact";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
   description: "Cổng thông tin tuyển thành viên Câu lạc bộ BIT",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -36,7 +37,7 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <PublicNavbar />
         {children}
-        <PublicFooter />
+        <PublicFooter contact={await getClubContact()} />
       </body>
     </html>
   );
