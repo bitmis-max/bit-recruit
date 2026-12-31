@@ -10,6 +10,7 @@ import { APPLICATIONS_CHANGED, TASKS_CHANGED, setAdminClubCookie } from "./admin
 import { EventsManager } from "./EventsManager";
 import { ClubAccountsManager } from "./ClubAccountsManager";
 import { ClubMembersManager } from "./ClubMembersManager";
+import { ContactManager } from "./ContactManager";
 import { FormTemplatesManager } from "./FormTemplatesManager";
 import { TermsManager } from "./TermsManager";
 import { TasksManager } from "./tasks/TasksManager";
@@ -110,6 +111,7 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
       { href: "/manage-clubs/members", label: "Thành viên", icon: "users", allowed: can("members") },
       { href: "/manage-clubs/accounts", label: "Tài khoản", icon: "key", allowed: can("members") },
       { href: "/manage-clubs/teams", label: "Ban", icon: "layers", allowed: can("members") },
+      { href: "/manage-clubs/contact", label: "Thông tin liên hệ", icon: "phone", allowed: can("members") },
       { href: "/manage-clubs/terms", label: "Nhiệm kỳ", icon: "history", allowed: isStaff },
     ] },
     { title: "Truyền thông", links: [
@@ -126,6 +128,7 @@ export function AdminShell({ clubs, selectedClubId, email, children }: { clubs: 
     { href: "/manage-clubs/accounts", permission: "members", content: <ClubAccountsManager /> },
     { href: "/manage-clubs/members", permission: "members", content: <ClubMembersManager /> },
     { href: "/manage-clubs/teams", permission: "members", content: <TeamsManager /> },
+    { href: "/manage-clubs/contact", permission: "members", content: <ContactManager /> },
     { href: "/manage-clubs/terms", content: <TermsManager /> },
     { href: "/manage-clubs/tasks", content: <TasksManager /> },
     { href: "/manage-clubs/contribution", content: <ContributionBoard /> },
