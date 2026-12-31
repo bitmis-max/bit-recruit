@@ -51,8 +51,11 @@
   }
 }
 
-/* Bấm tên ban thì cuộn mượt; chỉ bật lúc đó để không ảnh hưởng cuộn khi chuyển trang. */
-html:has(.clubs-jump a:focus) { scroll-behavior: smooth; }
+/* Bấm tên ban: khối của ban trượt lên che trang cũ (TeamJump.tsx). Không cuộn mượt vì sẽ lướt qua 3, 4 khối màu gắt trong chưa đầy một giây, dễ chói mắt.
+   Cắt phần nằm dưới thanh menu, kẻo khối trượt lên kéo theo một dải của khối trước. */
+html[data-jump]::view-transition-old(root) { animation: none; }
+html[data-jump]::view-transition-new(root) { clip-path: inset(var(--nav-h) 0 0); animation: clubs-jump .5s var(--ease-drawer); }
+@keyframes clubs-jump { from { transform: translateY(100%); } }
 
 @keyframes clubs-settle { from { transform: scale(1.35); } }
 @keyframes clubs-rise { from { transform: translateY(30px); } }

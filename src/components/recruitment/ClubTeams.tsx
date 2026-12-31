@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { StoredImage } from "../site/StoredImage";
+import { TeamJump } from "./TeamJump";
 import { TeamStack } from "./TeamStack";
 
 export type ClubTeam = {
@@ -71,9 +72,7 @@ export function ClubTeams({ teams, loadError }: { teams: ClubTeam[]; loadError: 
       <section id="cac-ban" className="site-section clubs-list-head" aria-labelledby="clubs-teams-title">
         <h2 id="clubs-teams-title" className="site-h2">Các ban trong CLB</h2>
         {teams.length > 0 ? (
-          <nav className="clubs-jump" aria-labelledby="clubs-teams-title">
-            {teams.map((team) => <a key={team.id} href={`#team-${team.id}`}>{team.name}</a>)}
-          </nav>
+          <TeamJump>{teams.map((team) => <a key={team.id} href={`#team-${team.id}`}>{team.name}</a>)}</TeamJump>
         ) : (
           <p className="site-lead" role={loadError ? "alert" : undefined}>
             {loadError ? "Chưa tải được danh sách ban của CLB. Vui lòng thử lại sau." : "Chưa thể hiển thị danh sách ban của CLB lúc này."}
